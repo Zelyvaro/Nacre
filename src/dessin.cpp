@@ -1,0 +1,496 @@
+#include "dessin.h"
+
+static ComPtr<ID2D1Factory> g_d2d;
+static ComPtr<ID2D1DCRenderTarget> g_rt;
+ComPtr<IDWriteFactory> g_dw;
+ComPtr<IWICImagingFactory> g_wic;
+static wstring g_police;
+Theme T;
+static vector<Surface*> g_surfaces;
+
+double Maintenant() {
+    static LARGE_INTEGER f = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return x; }();
+    LARGE_INTEGER t; QueryPerformanceCounter(&t);
+    return (double)t.QuadPart / f.QuadPart;
+}
+
+void DessinDebut() {
+    D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, g_d2d.GetAddressOf());
+    DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), (IUnknown**)g_dw.GetAddressOf());
+    CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&g_wic));
+    // Type logiciel : le pilote graphique n'est jamais chargé (c'est lui qui pèse le plus lourd).
+    auto p = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
+    g_d2d->CreateDCRenderTarget(&p, &g_rt);
+    ComPtr<IDWriteFontCollection> col; UINT32 i; BOOL ok = FALSE;
+    g_dw->GetSystemFontCollection(&col);
+    if (col) col->FindFamilyName(L"Segoe UI Variable Display", &i, &ok);
+    g_police = ok ? L"Segoe UI Variable Display" : L"Segoe UI";
+    T.Charger();
+}
+
+// ── Thème ──
+void Theme::Charger() {
+    clair = R.theme == L"perle";
+    if (clair) {
+        fond = C(0xF7F5F4); carte = C(0xFFFFFF); plein = C(0x14161E, .055f); appui = C(0x14161E, .10f); trait = C(0x14161E, .09f);
+        texte = C(0x15171E); doux = C(0x676B79); rouge = C(0xD8434E);
+    } else {
+        fond = C(0x0C0E13); carte = C(0x151820); plein = C(0xE8ECFF, .075f); appui = C(0xE8ECFF, .13f); trait = C(0xE8ECFF, .085f);
+        texte = C(0xF3F4F8); doux = C(0x9299AB); rouge = C(0xFF6B72);
+    }
+    struct { const wchar_t* n; unsigned c[4]; } t[] = {
+        { L"nacre",  { 0xF9B7D2, 0xB7BEFF, 0xA5EEDD, 0xFFE2AE } },
+        { L"corail", { 0xFF9D7E, 0xFF7B72, 0xFF6F91, 0xFFB38A } },
+        { L"menthe", { 0x8FF0C4, 0x5FE0B7, 0x4FD0C9, 0xC4F5B8 } },
+        { L"ciel",   { 0x9AD8FF, 0x6BB7FF, 0x7F9CFF, 0xB6ECFF } },
+        { L"citron", { 0xF4F08A, 0xE1EB6A, 0xBCE87B, 0xFFE07A } },
+        { L"craie",  { 0xFFFFFF, 0xE6E8F0, 0xD5D9E6, 0xFFFFFF } },
+    };
+    int k = 0; for (int i = 0; i < 6; i++) if (R.accent == t[i].n) k = i;
+    for (int i = 0; i < 4; i++) {
+        acc[i] = C(t[k].c[i]);
+        if (clair) acc[i] = Entre(acc[i], C(k == 5 ? 0x30333D : t[k].c[(i + 1) % 4]), .25f), acc[i].r *= .86f, acc[i].g *= .84f, acc[i].b *= .88f;
+    }
+    surAccent = C(0x12131A);
+    if (clair && k == 5) surAccent = C(0xFFFFFF);
+}
+
+// ── Icônes au trait, grille de 24 ──
+struct Trace { const char* nom; const char* d; };
+static const Trace TRACES[] = {
+    { "chercher", "M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14z M20 20l-4-4" },
+    { "reglages", "M4 7h10 M18 7h2 M4 17h2 M10 17h10 M16 5a2 2 0 1 0 0 4a2 2 0 0 0 0-4z M8 15a2 2 0 1 0 0 4a2 2 0 0 0 0-4z" },
+    { "alim", "M12 3v9 M6.6 7a8 8 0 1 0 10.8 0" },
+    { "son", "M11 5L6.5 9H3v6h3.500L11 19z M15 9a4.200 4.200 0 0 1 0 6 M17.800 6.200a8.200 8.200 0 0 1 0 11.600" },
+    { "sonbas", "M11 5L6.5 9H3v6h3.500L11 19z M15 9a4.200 4.200 0 0 1 0 6" },
+    { "muet", "M11 5L6.5 9H3v6h3.500L11 19z M16 9.500l5 5 M21 9.500l-5 5" },
+    { "micro", "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5.500 11a6.500 6.500 0 0 0 13 0 M12 17.500V21" },
+    { "filaire", "M4 5h16v10H4z M8 19h8 M12 15v4 M8 9v2 M12 9v2 M16 9v2" },
+    { "wifi", "M2.500 9a14 14 0 0 1 19 0 M5.500 12.500a9.500 9.500 0 0 1 13 0 M8.700 16a5 5 0 0 1 6.600 0 M12 19.500v.01" },
+    { "horsligne", "M3 3l18 18 M8.700 16a5 5 0 0 1 6.600 0 M5.500 12.500a9.500 9.500 0 0 1 4-2.300 M14.500 10.200a9.500 9.500 0 0 1 4 2.300 M12 19.500v.01" },
+    { "haut", "M6 15l6-6 6 6" }, { "bas", "M6 9l6 6 6-6" }, { "droite", "M9 6l6 6-6 6" }, { "gauche", "M15 6l-6 6 6 6" },
+    { "croix", "M6 6l12 12 M18 6L6 18" }, { "plus", "M12 5v14 M5 12h14" }, { "verif", "M5 12.500l4.500 4.500L19 7.500" },
+    { "dossier", "M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" },
+    { "ecran", "M3 5h18v11H3z M8 20h8 M12 16v4" },
+    { "image", "M4 4h16v16H4z M4 16l4.500-4.500 3.500 3.500 3-3 5 5 M9 7.500a1.500 1.500 0 1 0 0 3a1.500 1.500 0 0 0 0-3z" },
+    { "cloche", "M6 9a6 6 0 0 1 12 0c0 6 2.500 7.500 2.500 7.500h-17S6 15 6 9z M10 20a2.200 2.200 0 0 0 4 0" },
+    { "lecture", "M7 4.500v15l12-7.500z" }, { "pause", "M8 5v14 M16 5v14" },
+    { "suivant", "M5 5v14l10-7z M19 5v14" }, { "precedent", "M19 5v14L9 12z M5 5v14" },
+    { "lune", "M20 14A8.500 8.500 0 0 1 10 4a8.500 8.500 0 1 0 10 10z" },
+    { "soleil", "M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z M12 2.500v2 M12 19.500v2 M2.500 12h2 M19.500 12h2 M5.300 5.300l1.400 1.400 M17.300 17.300l1.400 1.400 M5.300 18.700l1.400-1.400 M17.300 6.700l1.400-1.400" },
+    { "cadenas", "M5 11h14v9H5z M8 11V8a4 4 0 0 1 8 0v3" },
+    { "sortie", "M10 4H5v16h5 M15 8l4 4-4 4 M19 12H9" },
+    { "redemarrer", "M20 11a8 8 0 1 0-1.500 6 M20 5v6h-6" },
+    { "epingle", "M9 4h6l-1 6 3 3v2H7v-2l3-3z M12 15v5" },
+    { "corbeille", "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v5 M14 11v5" },
+    { "calcul", "M6 3h12v18H6z M9 7h6 M9 12v.01 M12 12v.01 M15 12v.01 M9 16v.01 M12 16v.01 M15 16v.01" },
+    { "web", "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M3 12h18 M12 3c5 5 5 13 0 18 M12 3c-5 5-5 13 0 18" },
+    { "terminal", "M5 7l5 5-5 5 M12.500 18H19" },
+    { "grille", "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z" },
+    { "fenetre", "M3 5h18v14H3z M3 9.500h18" },
+    { "maj", "M12 4v11 M7 10.500l5 5 5-5 M5 20h14" },
+    { "bureau", "M3 5h18v14H3z M7 15h10" },
+    { "capture", "M4 8V4h4 M16 4h4v4 M20 16v4h-4 M8 20H4v-4 M9 12h6 M12 9v6" },
+    { "retour", "M9 7L4 12l5 5 M4 12h11a5 5 0 0 1 0 10" },
+    { "batterie", "M3 8h15v8H3z M21 11v2" },
+    { "taches", "M3 12h4l3-8 4 16 3-8h4" },
+    { "info", "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 11v5 M12 7.800v.01" },
+    { "appli", "M12 3l8 4.500v9L12 21l-8-4.500v-9z M4 7.500l8 4.500 8-4.500 M12 12v9" },
+    { "coller", "M9 4H6v17h12V4h-3 M9 3h6v4H9z" },
+    { "trier", "M4 7h16 M7 12h10 M10 17h4" },
+};
+
+// Lecteur de tracés SVG : M L H V C S A Z, en majuscules et minuscules.
+static ComPtr<ID2D1PathGeometry> Lire(const char* d) {
+    ComPtr<ID2D1PathGeometry> g; ComPtr<ID2D1GeometrySink> s;
+    g_d2d->CreatePathGeometry(&g); g->Open(&s);
+    float x = 0, y = 0, dx = 0, dy = 0, cx = 0, cy = 0; char k = 'M'; bool ouvert = false;
+    auto blanc = [&] { while (*d == ' ' || *d == ',') d++; };
+    auto num = [&] { blanc(); char* f; float v = strtof(d, &f); if (f == d) f++; d = f; return v; };
+    auto drapeau = [&] { blanc(); return *d++ == '1'; };
+    auto debut = [&] { if (!ouvert) { s->BeginFigure({ x, y }, D2D1_FIGURE_BEGIN_HOLLOW); dx = x; dy = y; ouvert = true; } };
+    for (;;) {
+        blanc(); if (!*d) break;
+        if (isalpha((unsigned char)*d)) k = *d++;
+        bool rel = k >= 'a'; float ox = rel ? x : 0, oy = rel ? y : 0;
+        switch (toupper(k)) {
+        case 'M': if (ouvert) { s->EndFigure(D2D1_FIGURE_END_OPEN); ouvert = false; } x = ox + num(); y = oy + num(); cx = x; cy = y; k = rel ? 'l' : 'L'; break;
+        case 'L': debut(); x = ox + num(); y = oy + num(); s->AddLine({ x, y }); cx = x; cy = y; break;
+        case 'H': debut(); x = ox + num(); s->AddLine({ x, y }); cx = x; cy = y; break;
+        case 'V': debut(); y = oy + num(); s->AddLine({ x, y }); cx = x; cy = y; break;
+        case 'C': case 'S': {
+            debut(); float a, b;
+            if (toupper(k) == 'C') { a = ox + num(); b = oy + num(); } else { a = 2 * x - cx; b = 2 * y - cy; }
+            cx = ox + num(); cy = oy + num(); x = ox + num(); y = oy + num();
+            s->AddBezier({ { a, b }, { cx, cy }, { x, y } }); break; }
+        case 'A': {
+            debut(); float rx = num(), ry = num(), an = num(); bool gr = drapeau(), sens = drapeau(); x = ox + num(); y = oy + num();
+            s->AddArc({ { x, y }, { rx, ry }, an, sens ? D2D1_SWEEP_DIRECTION_CLOCKWISE : D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, gr ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL });
+            cx = x; cy = y; break; }
+        case 'Z': if (ouvert) { s->EndFigure(D2D1_FIGURE_END_CLOSED); ouvert = false; } x = dx; y = dy; break;
+        default: d++;
+        }
+    }
+    if (ouvert) s->EndFigure(D2D1_FIGURE_END_OPEN);
+    s->Close();
+    return g;
+}
+
+// ── Toile ──
+static ComPtr<ID2D1SolidColorBrush> g_pin;
+static ID2D1SolidColorBrush* Pin(Coul c) {
+    if (!g_pin) g_rt->CreateSolidColorBrush(c, &g_pin); else g_pin->SetColor(c);
+    return g_pin.Get();
+}
+static ComPtr<ID2D1LinearGradientBrush> Degrade(Rf r, float a) {
+    D2D1_GRADIENT_STOP st[4];
+    for (int i = 0; i < 4; i++) st[i] = { i / 3.f, Fondu(T.acc[i], a) };
+    ComPtr<ID2D1GradientStopCollection> sc; ComPtr<ID2D1LinearGradientBrush> b;
+    g_rt->CreateGradientStopCollection(st, 4, &sc);
+    g_rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({ r.left, r.top }, { r.right, r.bottom }), sc.Get(), &b);
+    return b;
+}
+void Toile::Plein(Rf r, float ray, Coul c) {
+    if (c.a <= .002f) return;
+    if (ray <= 0) rt->FillRectangle(r, Pin(c)); else rt->FillRoundedRectangle({ r, ray, ray }, Pin(c));
+}
+void Toile::Contour(Rf r, float ray, Coul c, float ep) {
+    if (c.a <= .002f) return;
+    float d = ep / 2; Rf q{ r.left + d, r.top + d, r.right - d, r.bottom - d };
+    rt->DrawRoundedRectangle({ q, ray - d, ray - d }, Pin(c), ep);
+}
+void Toile::Nacre(Rf r, float ray, float a) { auto b = Degrade(r, a); rt->FillRoundedRectangle({ r, ray, ray }, b.Get()); }
+void Toile::NacreContour(Rf r, float ray, float a, float ep) {
+    auto b = Degrade(r, a); float d = ep / 2;
+    rt->DrawRoundedRectangle({ { r.left + d, r.top + d, r.right - d, r.bottom - d }, ray - d, ray - d }, b.Get(), ep);
+}
+void Toile::Ombre(Rf r, float ray, float t, float a) {
+    int n = (int)t;
+    for (int i = n; i > 0; i--) {
+        float k = 1 - i / t, v = a * k * k * 2 / t;
+        rt->FillRoundedRectangle({ { r.left - i, r.top - i + t * .25f, r.right + i, r.bottom + i + t * .25f }, ray + i, ray + i }, Pin(C(0, v)));
+    }
+}
+void Toile::Panneau(Rf r, float ray) {
+    Ombre(r, ray, 22, T.clair ? .16f : .42f);
+    Plein(r, ray, T.fond);
+    Contour(r, ray, T.trait);
+    // reflet de nacre, visible seulement sur l'arête du haut
+    ComPtr<ID2D1GradientStopCollection> sc; ComPtr<ID2D1LinearGradientBrush> b;
+    float f = T.clair ? .9f : .55f;
+    D2D1_GRADIENT_STOP st[] = { { 0, Fondu(T.acc[0], 0) }, { .22f, Fondu(T.acc[0], f) }, { .45f, Fondu(T.acc[1], f) }, { .68f, Fondu(T.acc[2], f) }, { 1, Fondu(T.acc[3], 0) } };
+    rt->CreateGradientStopCollection(st, 5, &sc);
+    rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({ r.left + ray, 0 }, { r.right - ray, 0 }), sc.Get(), &b);
+    rt->DrawLine({ r.left + ray, r.top + .5f }, { r.right - ray, r.top + .5f }, b.Get(), 1);
+}
+static ComPtr<IDWriteTextLayout> Mise(const wstring& s, float w, float h, float t, int p, bool lignes) {
+    static std::map<int, ComPtr<IDWriteTextFormat>> fs;
+    auto& f = fs[(int)(t * 10) * 10 + p / 100];
+    if (!f) g_dw->CreateTextFormat(g_police.c_str(), nullptr, (DWRITE_FONT_WEIGHT)p, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, t, L"fr-FR", &f);
+    ComPtr<IDWriteTextLayout> l;
+    g_dw->CreateTextLayout(s.c_str(), (UINT32)s.size(), f.Get(), std::max(0.f, w), std::max(0.f, h), &l);
+    if (!l) return l;
+    l->SetWordWrapping(lignes ? DWRITE_WORD_WRAPPING_WRAP : DWRITE_WORD_WRAPPING_NO_WRAP);
+    static ComPtr<IDWriteInlineObject> pts;
+    if (!pts) g_dw->CreateEllipsisTrimmingSign(f.Get(), &pts);
+    DWRITE_TRIMMING tr{ DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0 };
+    l->SetTrimming(&tr, pts.Get());
+    return l;
+}
+void Toile::Texte(const wstring& s, Rf r, float t, int p, Coul c, Alig a, bool lignes) {
+    if (s.empty() || c.a < .003f) return;
+    auto l = Mise(s, r.right - r.left, r.bottom - r.top, t, p, lignes);
+    if (!l) return;
+    l->SetTextAlignment(a == Centre ? DWRITE_TEXT_ALIGNMENT_CENTER : a == Droite ? DWRITE_TEXT_ALIGNMENT_TRAILING : DWRITE_TEXT_ALIGNMENT_LEADING);
+    l->SetParagraphAlignment(lignes ? DWRITE_PARAGRAPH_ALIGNMENT_NEAR : DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    rt->DrawTextLayout({ r.left, r.top }, l.Get(), Pin(c), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+}
+float Toile::Largeur(const wstring& s, float t, int p) {
+    auto l = Mise(s, 9999, 99, t, p, false); DWRITE_TEXT_METRICS m{}; if (l) l->GetMetrics(&m); return ceilf(m.widthIncludingTrailingWhitespace);
+}
+float Toile::Hauteur(const wstring& s, float t, int p, float w) {
+    auto l = Mise(s, w, 9999, t, p, true); DWRITE_TEXT_METRICS m{}; if (l) l->GetMetrics(&m); return ceilf(m.height);
+}
+void Toile::Icone(const char* nom, float cx, float cy, float t, Coul c, float ep) {
+    static std::map<std::string, ComPtr<ID2D1PathGeometry>> g;
+    static ComPtr<ID2D1StrokeStyle> st;
+    if (!st) g_d2d->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND), nullptr, 0, &st);
+    auto& p = g[nom];
+    if (!p) for (auto& x : TRACES) if (!strcmp(x.nom, nom)) p = Lire(x.d);
+    if (!p) return;
+    D2D1_MATRIX_3X2_F m; rt->GetTransform(&m);
+    float k = t / 24;
+    rt->SetTransform(D2D1::Matrix3x2F::Scale(k, k) * D2D1::Matrix3x2F::Translation(cx - t / 2, cy - t / 2) * m);
+    rt->DrawGeometry(p.Get(), Pin(c), ep, st.Get());
+    rt->SetTransform(m);
+}
+void Toile::Image(ID2D1Bitmap* b, Rf r, float a) { if (b) rt->DrawBitmap(b, r, a, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR); }
+void Toile::Halo(float cx, float cy, float ray, Coul c) {
+    ComPtr<ID2D1GradientStopCollection> sc; ComPtr<ID2D1RadialGradientBrush> b;
+    D2D1_GRADIENT_STOP st[] = { { 0, c }, { .5f, Fondu(c, .35f) }, { 1, Fondu(c, 0) } };
+    rt->CreateGradientStopCollection(st, 3, &sc);
+    rt->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties({ cx, cy }, { 0, 0 }, ray, ray), sc.Get(), &b);
+    rt->FillEllipse({ { cx, cy }, ray, ray }, b.Get());
+}
+// Le logo : une coquille en trois couches, posées sur le même point comme les strates de la nacre.
+void Toile::Symbole(float cx, float cy, float t, float a, float ph) {
+    float R0 = t / 2, bx = cx - R0 * .7071f, by = cy + R0 * .7071f;
+    float ray[] = { 1, .70f, .40f };
+    for (int i = 0; i < 3; i++) {
+        float r = R0 * ray[i], x = bx + r * .7071f, y = by - r * .7071f, an = ph + i * 1.9f + .6f;
+        D2D1_POINT_2F p{ x - cosf(an) * r, y - sinf(an) * r }, q{ x + cosf(an) * r, y + sinf(an) * r };
+        D2D1_GRADIENT_STOP st[3];
+        float al = a * (i == 0 ? .52f : i == 1 ? .74f : 1.f);
+        for (int k = 0; k < 3; k++) st[k] = { k / 2.f, Fondu(T.acc[(i + k) % 4], al) };
+        ComPtr<ID2D1GradientStopCollection> sc; ComPtr<ID2D1LinearGradientBrush> b;
+        rt->CreateGradientStopCollection(st, 3, &sc);
+        rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(p, q), sc.Get(), &b);
+        rt->FillEllipse({ { x, y }, r, r }, b.Get());
+    }
+}
+void Toile::Decouper(Rf r) { rt->PushAxisAlignedClip(r, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); }
+void Toile::FinDecouper() { rt->PopAxisAlignedClip(); }
+
+ID2D1DCRenderTarget* RenduBrut() { return g_rt.Get(); }
+
+// ── Images ──
+ComPtr<ID2D1Bitmap> BitmapDe(const void* px, int w, int h) {
+    ComPtr<ID2D1Bitmap> b;
+    if (w > 0 && h > 0) g_rt->CreateBitmap(D2D1::SizeU(w, h), px, w * 4, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), &b);
+    return b;
+}
+ComPtr<ID2D1Bitmap> BitmapDe(HICON ic) {
+    ComPtr<IWICBitmap> w; ComPtr<IWICFormatConverter> c; UINT l = 0, h = 0;
+    if (!ic || !g_wic || FAILED(g_wic->CreateBitmapFromHICON(ic, &w))) return nullptr;
+    g_wic->CreateFormatConverter(&c);
+    if (FAILED(c->Initialize(w.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))) return nullptr;
+    c->GetSize(&l, &h); if (!l || l > 512) return nullptr;
+    vector<BYTE> px(l * h * 4);
+    c->CopyPixels(nullptr, l * 4, (UINT)px.size(), px.data());
+    return BitmapDe(px.data(), l, h);
+}
+
+// Icônes : un fichier brut par source dans Nacre\icones. S'il manque, le processus outil le crée puis on redessine.
+static std::unordered_map<wstring, ComPtr<ID2D1Bitmap>> g_icones;
+static std::map<wstring, int> g_manque;
+static bool g_outil = false;
+static HWND g_boite = nullptr;
+static wstring FichierIcone(const wstring& s) { return Donnees() + Format(L"\\icones\\%016llx.bgra", Empreinte(Bas(s))); }
+static bool ChargerIcone(const wstring& s, ComPtr<ID2D1Bitmap>& b) {
+    std::string d = LireFichier(FichierIcone(s));
+    if (d.size() < 8) return false;
+    int n = *(const int*)d.data();
+    if (n <= 0 || n > 256 || d.size() < 4 + (size_t)n * n * 4) return false;
+    b = BitmapDe(d.data() + 4, n, n);
+    return true;
+}
+static void DemanderIcones() {
+    if (g_outil || g_manque.empty()) return;
+    wstring l; for (auto& m : g_manque) if (m.second < 2) { l += m.first + L"\n"; m.second++; }
+    if (l.empty()) return;
+    wstring f = Donnees() + Format(L"\\icones\\demande-%u.txt", GetCurrentProcessId());
+    EcrireFichier(f, Utf8(l));
+    HANDLE h = Lancer(L"--icones \"" + f + L"\"");
+    if (!h) return;
+    g_outil = true;
+    std::thread([h] { WaitForSingleObject(h, 20000); CloseHandle(h); PostMessageW(g_boite, WM_APP + 1, 0, 0); }).detach();
+}
+ID2D1Bitmap* IconeDe(const wstring& s) {
+    if (s.empty()) return nullptr;
+    auto i = g_icones.find(s);
+    if (i != g_icones.end()) return i->second.Get();
+    ComPtr<ID2D1Bitmap> b;
+    if (ChargerIcone(s, b)) { g_icones[s] = b; return b.Get(); }
+    if (!g_boite) {
+        WNDCLASSW c{}; c.lpszClassName = L"Nacre.Icones"; c.hInstance = GetModuleHandleW(nullptr);
+        c.lpfnWndProc = [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT {
+            if (m == WM_APP + 1) {
+                g_outil = false;
+                for (auto it = g_manque.begin(); it != g_manque.end();) {
+                    ComPtr<ID2D1Bitmap> b;
+                    if (ChargerIcone(it->first, b)) { g_icones[it->first] = b; it = g_manque.erase(it); } else ++it;
+                }
+                ToutRedessiner(); DemanderIcones(); return 0;
+            }
+            if (m == WM_TIMER) { KillTimer(h, 1); DemanderIcones(); return 0; }
+            return DefWindowProcW(h, m, w, l);
+        };
+        RegisterClassW(&c);
+        g_boite = CreateWindowW(c.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, c.hInstance, nullptr);
+    }
+    if (!g_manque.count(s)) { g_manque[s] = 0; SetTimer(g_boite, 1, 60, nullptr); }
+    return nullptr;
+}
+void IconesOublier() { g_icones.clear(); g_manque.clear(); }
+
+bool EcrirePng(const wstring& c, const void* px, int w, int h, int pas) {
+    ComPtr<IWICStream> s; ComPtr<IWICBitmapEncoder> e; ComPtr<IWICBitmapFrameEncode> f; ComPtr<IWICBitmap> b;
+    if (FAILED(g_wic->CreateStream(&s)) || FAILED(s->InitializeFromFilename(c.c_str(), GENERIC_WRITE))) return false;
+    g_wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &e); e->Initialize(s.Get(), WICBitmapEncoderNoCache);
+    e->CreateNewFrame(&f, nullptr); f->Initialize(nullptr); f->SetSize(w, h);
+    g_wic->CreateBitmapFromMemory(w, h, GUID_WICPixelFormat32bppPBGRA, pas, pas * h, (BYTE*)px, &b);
+    WICPixelFormatGUID p = GUID_WICPixelFormat32bppBGRA; f->SetPixelFormat(&p);
+    return SUCCEEDED(f->WriteSource(b.Get(), nullptr)) && SUCCEEDED(f->Commit()) && SUCCEEDED(e->Commit());
+}
+
+// ── Écrans ──
+vector<Moniteur> Moniteurs() {
+    vector<Moniteur> v;
+    EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR h, HDC, LPRECT, LPARAM l) -> BOOL {
+        auto& v = *(vector<Moniteur>*)l; MONITORINFOEXW i{}; i.cbSize = sizeof i; GetMonitorInfoW(h, &i);
+        HDC dc = CreateICW(L"DISPLAY", i.szDevice, nullptr, nullptr); int d = dc ? GetDeviceCaps(dc, LOGPIXELSX) : 96; if (dc) DeleteDC(dc);
+        static auto gdpi = (HRESULT(WINAPI*)(HMONITOR, int, UINT*, UINT*))GetProcAddress(LoadLibraryW(L"shcore.dll"), "GetDpiForMonitor");
+        UINT x = d, y; if (gdpi) gdpi(h, 0, &x, &y);
+        v.push_back({ h, i.rcMonitor, i.rcWork, x / 96.f, (i.dwFlags & MONITORINFOF_PRIMARY) != 0, _wtoi(i.szDevice + 11), i.szDevice });
+        return TRUE;
+    }, (LPARAM)&v);
+    if (g_ecran >= 0) { vector<Moniteur> s; for (auto& m : v) if (m.num == g_ecran) s.push_back(m); if (!s.empty()) { s[0].principal = true; return s; } }
+    std::stable_sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.principal > b.principal; });
+    return v;
+}
+Moniteur MoniteurDe(POINT p) {
+    auto v = Moniteurs();
+    for (auto& m : v) if (PtInRect(&m.r, p)) return m;
+    return v.empty() ? Moniteur{} : v[0];
+}
+
+// ── Surface ──
+// Un seul tampon de dessin pour toutes les fenêtres, rendu dès que plus rien ne bouge.
+static HDC g_dc; static HBITMAP g_bmp; static void* g_px; static int g_bw, g_bh; static HGDIOBJ g_vieux;
+static void TamponRendre() { if (g_bmp) { SelectObject(g_dc, g_vieux); DeleteObject(g_bmp); g_bmp = nullptr; g_bw = g_bh = 0; } }
+static void Tampon(int w, int h) {
+    if (!g_dc) g_dc = CreateCompatibleDC(nullptr);
+    if (g_bmp && g_bw == w && g_bh >= h) return;
+    TamponRendre();
+    BITMAPINFO bi{}; bi.bmiHeader = { sizeof(BITMAPINFOHEADER), w, -h, 1, 32 };
+    g_bmp = CreateDIBSection(g_dc, &bi, DIB_RGB_COLORS, &g_px, nullptr, 0);
+    g_vieux = SelectObject(g_dc, g_bmp); g_bw = w; g_bh = h;
+}
+
+Surface::~Surface() {
+    g_surfaces.erase(std::remove(g_surfaces.begin(), g_surfaces.end(), this), g_surfaces.end());
+    if (h) { SetWindowLongPtrW(h, GWLP_USERDATA, 0); DestroyWindow(h); }
+}
+void Surface::Creer(DWORD ex) {
+    static bool cl = false;
+    if (!cl) {
+        WNDCLASSEXW c{ sizeof c }; c.style = CS_DBLCLKS; c.lpfnWndProc = Proc; c.hInstance = GetModuleHandleW(nullptr); c.lpszClassName = L"Nacre.Surface";
+        c.hCursor = LoadCursorW(nullptr, IDC_ARROW); c.hIcon = LoadIconW(c.hInstance, MAKEINTRESOURCEW(1)); RegisterClassExW(&c); cl = true;
+    }
+    h = CreateWindowExW(WS_EX_LAYERED | (topmost ? WS_EX_TOPMOST : 0) | ex, L"Nacre.Surface", Nom(), WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)this);
+    g_surfaces.push_back(this);
+}
+void Surface::Placer(int x, int y, int w, int ht) { X = x; Y = y; W = w; H = ht; propre = false; }
+void Surface::Montrer(bool activer) {
+    zones.clear(); survol = appui = 0; souris = { -9999, -9999 };
+    alpha = 0; decal = 12; phase = 1; debut = Maintenant(); visible = true;
+    Rendre();
+    ShowWindow(h, activer ? SW_SHOW : SW_SHOWNOACTIVATE);
+    SetWindowPos(h, topmost ? HWND_TOPMOST : HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    if (activer) { SetForegroundWindow(h); SetFocus(h); }
+    SetTimer(h, 1, 10, nullptr);
+}
+void Surface::Cacher(bool anime) {
+    if (!visible) return;
+    visible = false;
+    if (anime) { phase = 2; debut = Maintenant(); SetTimer(h, 1, 10, nullptr); }
+    else { phase = 0; ShowWindow(h, SW_HIDE); KillTimer(h, 1); }
+    Ferme();
+}
+void Surface::Redessiner() { if (visible && propre) { propre = false; SetTimer(h, 1, 10, nullptr); } }
+void BureauRedessiner();
+void ToutRedessiner() { for (auto s : g_surfaces) s->Redessiner(); BureauRedessiner(); }
+
+float Surface::Anim(int k, float cible, float v) {
+    auto i = anims.find(k);
+    if (i == anims.end()) { anims[k] = cible; return cible; }
+    float d = cible - i->second;
+    if (fabsf(d) < .004f) return i->second = cible;
+    bouge = true;
+    return i->second += d * (1 - expf(-v * (float)dt));
+}
+void Surface::Ajouter(int id, Rf r, Fn a, Fn b, Fn c) { zones.push_back({ id, r, std::move(a), std::move(b), std::move(c), {} }); }
+
+void Surface::Pousser(bool dessiner) {
+    POINT z{ 0, 0 }, p{ X, Y + (int)(decal * ech) }; SIZE t{ W, H };
+    BLENDFUNCTION f{ AC_SRC_OVER, 0, (BYTE)(std::clamp(alpha, 0.f, 1.f) * 255), AC_SRC_ALPHA };
+    if (dessiner) UpdateLayeredWindow(h, nullptr, &p, &t, g_dc, &z, 0, &f, ULW_ALPHA);
+    else UpdateLayeredWindow(h, nullptr, &p, nullptr, nullptr, nullptr, 0, &f, ULW_ALPHA);
+}
+void Surface::Rendre() {
+    if (W <= 0 || H <= 0) return;
+    double m = Maintenant(); dt = dernier ? std::min(.05, m - dernier) : .016; dernier = m;
+    Tampon(W, H);
+    zones.clear(); bouge = false;
+    RECT r{ 0, 0, W, H }; g_rt->BindDC(g_dc, &r);
+    g_rt->BeginDraw(); g_rt->SetTransform(D2D1::Matrix3x2F::Scale(ech, ech));
+    g_rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE); g_rt->Clear(C(0, 0));
+    Toile g{ g_rt.Get() };
+    Peindre(g);
+    g_rt->EndDraw();
+    propre = !bouge;
+    if (h) Pousser(true);
+    if (bouge && h) SetTimer(h, 1, 10, nullptr); else dernier = 0;
+}
+void Surface::Tick() {
+    if (phase) {
+        float t = (float)std::min(1., (Maintenant() - debut) / (phase == 1 ? .20 : .12)), e = 1 - powf(1 - t, 3);
+        if (phase == 1) { alpha = e; decal = 12 * (1 - e); } else { alpha = 1 - e; decal = 6 * e; }
+        if (t >= 1) { if (phase == 2) { ShowWindow(h, SW_HIDE); alpha = 1; } phase = 0; }
+        if (propre || !visible) Pousser(false);
+    }
+    if (visible && !propre) Rendre();
+    if (!phase && (propre || !visible)) {
+        KillTimer(h, 1);
+        SetTimer(h, 2, 3000, nullptr);      // puis on rend le tampon
+    }
+}
+bool Surface::Photo(const wstring& c) { alpha = 1; decal = 0; for (int i = 0; i < 40; i++) { dernier = Maintenant() - .05; Rendre(); } GdiFlush(); return EcrirePng(c, g_px, W, H, g_bw * 4); }
+
+Zone* Surface::Sous(float x, float y) {
+    for (int i = (int)zones.size() - 1; i >= 0; i--) { auto& r = zones[i].r; if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return &zones[i]; }
+    return nullptr;
+}
+LRESULT CALLBACK Surface::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    auto s = (Surface*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    if (!s) return DefWindowProcW(h, m, w, l);
+    bool fait = false; LRESULT r = s->Message(m, w, l, fait);
+    if (fait) return r;
+    float x = GET_X_LPARAM(l) / s->ech, y = GET_Y_LPARAM(l) / s->ech;
+    switch (m) {
+    case WM_TIMER:
+        if (w == 1) s->Tick();
+        else if (w == 2) { KillTimer(h, 2); bool repos = true; for (auto q : g_surfaces) if (!q->propre && q->visible) repos = false; if (repos) TamponRendre(); }
+        return 0;
+    case WM_MOUSEMOVE: {
+        s->souris = { GET_X_LPARAM(l), GET_Y_LPARAM(l) };
+        if (!s->traque) { TRACKMOUSEEVENT t{ sizeof t, TME_LEAVE, h }; TrackMouseEvent(&t); s->traque = true; s->Entre_(); }
+        if (s->appui) { for (auto& z : s->zones) if (z.id == s->appui && z.glisse) { auto g = z.glisse; g(x, y); s->Redessiner(); return 0; } }
+        auto z = s->Sous(x, y); int id = z ? z->id : 0;
+        if (id != s->survol) { s->survol = id; s->Redessiner(); }
+        return 0; }
+    case WM_MOUSELEAVE: s->traque = false; s->souris = { -9999, -9999 }; if (s->survol) { s->survol = 0; s->Redessiner(); } s->Sorti(); return 0;
+    case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: {
+        auto z = s->Sous(x, y);
+        if (!z && s->Deplacable(x, y)) { ReleaseCapture(); SendMessageW(h, WM_NCLBUTTONDOWN, HTCAPTION, 0); return 0; }
+        s->appui = z ? z->id : 0; SetCapture(h);
+        if (z && z->glisse) { auto g = z->glisse; g(x, y); }
+        s->Redessiner(); return 0; }
+    case WM_LBUTTONUP: {
+        int a = s->appui; s->appui = 0; if (GetCapture() == h) ReleaseCapture();
+        auto z = s->Sous(x, y); s->Redessiner();
+        if (z && z->id == a && z->clic) { auto f = z->clic; f(); }
+        return 0; }
+    case WM_RBUTTONUP: { auto z = s->Sous(x, y); if (z && z->droit) { auto f = z->droit; f(); } return 0; }
+    case WM_MBUTTONUP: { auto z = s->Sous(x, y); if (z && z->milieu) { auto f = z->milieu; f(); } return 0; }
+    case WM_MOUSEWHEEL: s->Molette(GET_WHEEL_DELTA_WPARAM(w) / 120.f); return 0;
+    case WM_KEYDOWN: case WM_SYSKEYDOWN: if (m == WM_SYSKEYDOWN && w != VK_F4) break; s->Touche((UINT)w); return 0;
+    case WM_CHAR: s->Car((wchar_t)w); return 0;
+    case WM_MOVE: if (!s->phase) { s->X = (short)LOWORD(l); s->Y = (short)HIWORD(l); } return 0;
+    case WM_ACTIVATE: s->active = LOWORD(w) != WA_INACTIVE; if (!s->active) s->Perdu(); return 0;
+    case WM_MOUSEACTIVATE: if (GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_NOACTIVATE) return MA_NOACTIVATE; break;
+    case WM_CLOSE: s->Cacher(); return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}

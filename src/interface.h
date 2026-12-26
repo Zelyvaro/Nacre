@@ -1,0 +1,100 @@
+// Nacre : ce que les morceaux de l'interface se partagent.
+#pragma once
+#include "dessin.h"
+
+// ── Catalogue des apps (écrit par le processus outil, lu ici) ──
+struct App { wstring nom, id, exe, cherche; wstring Source() const { return L"app:" + id; } };
+extern vector<App> g_apps;
+void CatalogueLire();
+void CatalogueRafraichir();                      // relance le recensement en arrière-plan
+const App* AppParId(const wstring& id);
+void LancerApp(const wstring& id);
+
+// ── Fenêtres ouvertes ──
+struct Fen { HWND h; wstring titre, cle; HMONITOR mon; bool mini; };
+struct Groupe { wstring cle, nom, source, id; vector<Fen> fen; bool epingle = false, clignote = false; };
+extern vector<Fen> g_fen;                        // la plus récente en premier
+extern HWND g_active;
+void FenetresRelire();
+bool FenetreValable(HWND h);
+vector<Groupe> Groupes(HMONITOR mon = nullptr);  // épinglées puis ouvertes
+void Activer(HWND h);
+void Basculer(HWND h);                           // active, ou réduit si déjà devant
+bool PleinEcran(HMONITOR m);
+void Ranger(HWND h, int zone);                   // 0 plein, 1 gauche, 2 droite, 3-6 quarts, 7 réduire, 8 restaurer
+void RangerTouche(UINT vk, bool maj);
+
+// ── Barre ──
+void BarreDebut();
+void BarresRefaire();                            // écrans ou réglages changés
+void BarresRedessiner();
+RECT AncreMenu(const Moniteur& m);               // zone libre au-dessus de la barre
+void BarreMontrer(bool force);                   // barre rangée ou jeu : la faire revenir
+bool PanneauOuvert();
+
+// ── Panneaux ──
+void MenuBasculer(const wstring& texte = L"");
+void VoletBasculer(int x = -1);
+void CalendrierBasculer(int x = -1);
+void PlateauBasculer(int x);
+void FermerPanneaux(Surface* sauf = nullptr);
+struct Entree { const char* icone; wstring texte; Fn action; bool rouge = false; };   // texte vide : séparation
+void MenuPetit(int x, int y, vector<Entree> e);  // s'ouvre au-dessus du point si besoin
+void Apercu(const Groupe& g, int cx, int haut);  // miniatures d'un groupe
+void ApercuFermer(bool vite = false);
+void Pastille(const char* icone, const wstring& texte, float niveau);  // volume
+void Avis_(const wstring& app, const wstring& titre, const wstring& texte, const wstring& source, Fn clic);
+struct UnAvis { wstring app, titre, texte, source, quand; unsigned id; };
+extern vector<UnAvis> g_avis;
+void MenuAlim(int x, int y);
+void Alim(int quoi);                             // 0 verrou, 1 veille, 2 session, 3 redémarrer, 4 arrêter
+void BasculeSuivante(bool arriere);              // Alt + Tab
+
+// ── Zone de notification ──
+struct Icone { HWND h; UINT id, msg, version; GUID guid; bool aGuid, cachee; wstring infobulle; ComPtr<ID2D1Bitmap> img; };
+extern vector<Icone> g_plateau;
+void PlateauDebut();
+void PlateauClic(const Icone& i, int bouton, int x, int y);   // 0 gauche, 1 droit, 2 double
+
+// ── Clavier et système ──
+void ClavierDebut(HWND h);
+void ClavierRaccourci(int id);
+void CaptureEcran();
+void CommandeApp(int cmd);                       // touches volume et média
+void Demarrages();                               // programmes lancés à l'ouverture de session
+void ReseauDebut(HWND h);
+extern int g_reseau;                             // 0 hors ligne, 1 câble, 2 wifi
+
+// ── Son ──
+float Volume();
+bool Muet();
+void VolumeMettre(float v);
+void MuetMettre(bool m);
+struct SonApp { wstring nom, exe; float vol; bool muet; DWORD pid; };
+vector<SonApp> SonApps();
+void SonAppMettre(DWORD pid, float v);
+
+// ── Média et notifications (WinRT, chargé à la demande) ──
+struct Media { wstring titre, artiste, app; bool lecture = false, la = false; };
+void MediaLire(std::function<void(Media)> fini);
+void MediaAction(int a);                         // 0 lecture/pause, 1 suivant, 2 précédent
+void AvisDebut();
+void AvisLire();
+void AvisRetirer(unsigned id);                   // 0 : tout
+
+// ── Bureau ──
+void BureauDebut();
+void BureauRefaire();
+void BureauMontrer();                            // Win + D
+void BureauRelire();
+
+// ── Mises à jour ──
+void MajDebut();
+extern wstring g_majPrete;                       // version téléchargée, prête à poser
+void MajPoser();
+
+// ── Général ──
+extern HWND g_noyau;
+void Plus_tard(int ms, Fn f);                    // exécuté dans le fil de l'interface
+void DansInterface(Fn f);                        // depuis un autre fil
+void Relire();                                   // réglages changés

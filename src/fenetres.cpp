@@ -1,0 +1,195 @@
+// Fenêtres ouvertes, regroupement par app, rangement, catalogue.
+#include "interface.h"
+#include <propsys.h>
+#include <propkey.h>
+#include <propvarutil.h>
+
+vector<App> g_apps;
+vector<Fen> g_fen;
+HWND g_active = nullptr;
+static std::unordered_map<HWND, wstring> g_cles;         // la clé d'une fenêtre ne change pas : lue une fois
+static std::vector<HWND> g_ordre;                        // ordre d'apparition des groupes
+static std::unordered_map<wstring, int> g_rang; static int g_prochain = 0;
+std::map<HWND, bool> g_clignote;
+
+// ── Catalogue ──
+void CatalogueLire() {
+    g_apps.clear(); g_cles.clear();
+    for (auto& l : Couper(Utf16(LireFichier(Donnees() + L"\\catalogue.txt")), L'\n')) {
+        auto c = Couper(l, L'\t');
+        if (c.size() >= 3 && !c[0].empty()) g_apps.push_back({ c[0], c[1], c[2], SansAccent(c[0]) });
+    }
+}
+void CatalogueRafraichir() {
+    HANDLE h = Lancer(L"--catalogue");
+    if (h) std::thread([h] { WaitForSingleObject(h, 60000); CloseHandle(h); DansInterface([] { CatalogueLire(); FenetresRelire(); ToutRedessiner(); }); }).detach();
+}
+const App* AppParId(const wstring& id) { for (auto& a : g_apps) if (!_wcsicmp(a.id.c_str(), id.c_str())) return &a; return nullptr; }
+void LancerApp(const wstring& id) {
+    auto a = AppParId(id);
+    if (id.rfind(L"fichier:", 0) == 0) Ouvrir(id.substr(8));
+    else Ouvrir(L"shell:AppsFolder\\" + (a ? a->id : id));
+}
+
+// ── Relevé ──
+static bool Voilee(HWND h) { DWORD c = 0; DwmGetWindowAttribute(h, DWMWA_CLOAKED, &c, sizeof c); return c != 0; }
+bool FenetreValable(HWND h) {
+    if (!IsWindowVisible(h)) return false;
+    LONG_PTR ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+    if ((ex & WS_EX_TOOLWINDOW) || ((ex & WS_EX_NOACTIVATE) && !(ex & WS_EX_APPWINDOW))) return false;
+    if (GetWindow(h, GW_OWNER) && !(ex & WS_EX_APPWINDOW)) return false;
+    if (Voilee(h)) return false;
+    wchar_t c[64]; GetClassNameW(h, c, 64);
+    if (!wcsncmp(c, L"Nacre.", 6)) return !wcscmp(c, L"Nacre.Surface") && GetWindowTextLengthW(h) && (ex & WS_EX_APPWINDOW);
+    if (!wcscmp(c, L"Windows.UI.Core.CoreWindow") || !wcscmp(c, L"Progman") || !wcscmp(c, L"WorkerW")) return false;
+    return GetWindowTextLengthW(h) > 0;
+}
+static wstring CleDe(HWND h) {
+    auto i = g_cles.find(h);
+    if (i != g_cles.end()) return i->second;
+    wstring id;
+    ComPtr<IPropertyStore> ps;
+    if (SUCCEEDED(SHGetPropertyStoreForWindow(h, IID_PPV_ARGS(&ps)))) {
+        PROPVARIANT v; PropVariantInit(&v);
+        if (SUCCEEDED(ps->GetValue(PKEY_AppUserModel_ID, &v)) && v.vt == VT_LPWSTR && v.pwszVal) id = v.pwszVal;
+        PropVariantClear(&v);
+    }
+    DWORD pid = 0; GetWindowThreadProcessId(h, &pid);
+    wstring exe = Bas(CheminDuProcessus(pid)), cle;
+    if (!id.empty()) if (auto a = AppParId(id)) cle = L"app:" + a->id;
+    if (cle.empty()) {
+        // même exe, sinon même nom : Discord s'ouvre par Update.exe, les jeux Steam et Epic par une adresse
+        const App* mieux = nullptr; int note = 0;
+        if (!exe.empty() && NomDe(exe) != L"applicationframehost.exe") {
+            auto net = [](const wstring& s) { wstring r; for (wchar_t c : SansAccent(s)) if (iswalnum(c)) r += c; return r; };
+            wstring n = NomDe(exe); n = net(n.substr(0, n.rfind(L'.'))); wchar_t t[256] = L""; InternalGetWindowText(h, t, 256); wstring ti = net(t);
+            for (auto& a : g_apps) {
+                wstring m = net(a.nom); int v = 0;
+                if (!a.exe.empty() && a.exe == exe) v = m == n ? 5 : 4; else if (m == n) v = 3; else if (m.size() >= 6 && n.rfind(m, 0) == 0) v = 2; else if (m.size() >= 6 && ti.rfind(m, 0) == 0 && a.exe.empty()) v = 1;
+                if (v > note) { note = v; mieux = &a; }
+            }
+        }
+        cle = mieux ? L"app:" + mieux->id : !id.empty() && exe.find(L"applicationframehost") != wstring::npos ? L"app:" + id : exe.empty() ? Format(L"pid:%u", pid) : exe;
+    }
+    return g_cles[h] = cle;
+}
+void FenetresRelire() {
+    vector<Fen> v;
+    EnumWindows([](HWND h, LPARAM l) -> BOOL {
+        if (FenetreValable(h)) {
+            wchar_t t[256]; t[0] = 0; InternalGetWindowText(h, t, 256);
+            ((vector<Fen>*)l)->push_back({ h, t, CleDe(h), MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), IsIconic(h) != 0 });
+        }
+        return TRUE;
+    }, (LPARAM)&v);
+    for (auto i = g_cles.begin(); i != g_cles.end();) if (!IsWindow(i->first)) { g_clignote.erase(i->first); i = g_cles.erase(i); } else ++i;
+    // les groupes gardent leur place dans la barre : rang donné à la première apparition
+    for (int i = (int)v.size() - 1; i >= 0; i--) if (!g_rang.count(v[i].cle)) g_rang[v[i].cle] = ++g_prochain;
+    for (auto i = g_rang.begin(); i != g_rang.end();) {
+        bool la = false; for (auto& f : v) if (f.cle == i->first) la = true;
+        if (!la) i = g_rang.erase(i); else ++i;
+    }
+    g_fen = std::move(v);
+    HWND a = GetForegroundWindow(); g_active = a ? GetAncestor(a, GA_ROOTOWNER) : nullptr;
+    if (g_active) g_clignote.erase(g_active);
+}
+
+vector<Groupe> Groupes(HMONITOR mon) {
+    vector<Groupe> r;
+    for (auto& e : R.epingles) {
+        auto a = AppParId(e); Groupe g; g.id = e; g.epingle = true;
+        g.cle = L"app:" + (a ? a->id : e); g.nom = a ? a->nom : NomDe(e); g.source = g.cle;
+        r.push_back(g);
+    }
+    vector<Fen> f = g_fen;
+    std::stable_sort(f.begin(), f.end(), [](auto& a, auto& b) { return g_rang[a.cle] < g_rang[b.cle]; });
+    for (auto& w : f) {
+        if (mon && w.mon != mon) continue;
+        Groupe* g = nullptr; for (auto& x : r) if (!_wcsicmp(x.cle.c_str(), w.cle.c_str())) g = &x;
+        if (!g) {
+            Groupe n; n.cle = n.source = w.cle; n.nom = w.titre;
+            if (w.cle.rfind(L"app:", 0) == 0) { n.id = w.cle.substr(4); if (auto a = AppParId(n.id)) n.nom = a->nom; }
+            else { n.nom = NomDe(w.cle); size_t p = n.nom.rfind(L'.'); if (p != wstring::npos) n.nom.resize(p); if (!n.nom.empty()) n.nom[0] = towupper(n.nom[0]); }
+            r.push_back(n); g = &r.back();
+        }
+        g->fen.push_back(w);
+        if (g_clignote.count(w.h)) g->clignote = true;
+    }
+    return r;
+}
+
+// ── Actions ──
+void Activer(HWND h) {
+    if (IsIconic(h)) ShowWindowAsync(h, SW_RESTORE);
+    HWND p = GetLastActivePopup(h);
+    SwitchToThisWindow(IsWindowVisible(p) ? p : h, TRUE);
+}
+void Basculer(HWND h) { if (g_active == h && !IsIconic(h)) ShowWindowAsync(h, SW_MINIMIZE); else Activer(h); }
+
+// La première vraie fenêtre qui occupe l'écran décide : si elle le couvre en entier sans cadre, c'est un plein écran.
+bool PleinEcran(HMONITOR m) {
+    MONITORINFO i{ sizeof i }; GetMonitorInfoW(m, &i);
+    struct E { RECT r; bool plein; } e{ i.rcMonitor, false };
+    EnumWindows([](HWND h, LPARAM l) -> BOOL {
+        auto& e = *(E*)l; RECT r, x;
+        if (!IsWindowVisible(h) || IsIconic(h) || Voilee(h) || !GetWindowRect(h, &r) || !IntersectRect(&x, &r, &e.r)) return TRUE;
+        wchar_t c[64]; GetClassNameW(h, c, 64);
+        if (!wcsncmp(c, L"Nacre", 5) || !wcscmp(c, L"Progman") || !wcscmp(c, L"WorkerW") || !wcscmp(c, L"Shell_TrayWnd") || !wcscmp(c, L"Shell_SecondaryTrayWnd")) return TRUE;
+        LONG_PTR ex = GetWindowLongPtrW(h, GWL_EXSTYLE), st = GetWindowLongPtrW(h, GWL_STYLE);
+        if (ex & (WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) return TRUE;
+        double part = double(x.right - x.left) * (x.bottom - x.top) / (double(e.r.right - e.r.left) * (e.r.bottom - e.r.top));
+        if (part < .4) return TRUE;
+        bool couvre = r.left <= e.r.left && r.top <= e.r.top && r.right >= e.r.right && r.bottom >= e.r.bottom;
+        e.plein = couvre && !(IsZoomed(h) && (st & (WS_CAPTION | WS_THICKFRAME)));
+        return FALSE;
+    }, (LPARAM)&e);
+    return e.plein;
+}
+
+// Marge invisible des fenêtres Windows, à compenser pour qu'elles touchent vraiment les bords.
+static void Poser(HWND h, RECT z) {
+    if (IsZoomed(h) || IsIconic(h)) ShowWindow(h, SW_RESTORE);
+    RECT w, v; GetWindowRect(h, &w);
+    if (SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &v, sizeof v))) {
+        z.left -= v.left - w.left; z.top -= v.top - w.top; z.right += w.right - v.right; z.bottom += w.bottom - v.bottom;
+    }
+    SetWindowPos(h, nullptr, z.left, z.top, z.right - z.left, z.bottom - z.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+}
+static std::unordered_map<HWND, std::pair<int, RECT>> g_range;   // zone actuelle et place d'avant
+void Ranger(HWND h, int z) {
+    if (!FenetreValable(h)) return;
+    if (z == 7) { ShowWindowAsync(h, SW_MINIMIZE); return; }
+    if (z == 0) { ShowWindowAsync(h, SW_MAXIMIZE); g_range.erase(h); return; }
+    if (z == 8) {
+        if (IsZoomed(h)) { ShowWindowAsync(h, SW_RESTORE); return; }
+        auto i = g_range.find(h);
+        if (i != g_range.end()) { RECT r = i->second.second; g_range.erase(i); SetWindowPos(h, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE); }
+        else ShowWindowAsync(h, SW_MINIMIZE);
+        return;
+    }
+    RECT av; GetWindowRect(h, &av); auto i = g_range.find(h); if (i != g_range.end()) av = i->second.second;
+    MONITORINFO m{ sizeof m }; GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &m);
+    RECT t = m.rcWork; int mx = (t.left + t.right) / 2, my = (t.top + t.bottom) / 2;
+    if (z == 1 || z == 3 || z == 5) t.right = mx; else t.left = mx;
+    if (z == 3 || z == 4) t.bottom = my; else if (z == 5 || z == 6) t.top = my;
+    Poser(h, t); g_range[h] = { z, av };
+}
+void RangerTouche(UINT vk, bool maj) {
+    HWND h = GetForegroundWindow(); if (!h) return; h = GetAncestor(h, GA_ROOT);
+    if (!FenetreValable(h)) return;
+    if (maj && (vk == VK_LEFT || vk == VK_RIGHT)) {                 // écran voisin
+        auto v = Moniteurs(); std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.r.left < b.r.left; });
+        HMONITOR m = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST); int n = (int)v.size(), k = 0;
+        for (int i = 0; i < n; i++) if (v[i].h == m) k = i;
+        int d = (k + (vk == VK_RIGHT ? 1 : n - 1)) % n; if (d == k) return;
+        RECT r; bool z = IsZoomed(h) != 0; if (z) ShowWindow(h, SW_RESTORE); GetWindowRect(h, &r);
+        SetWindowPos(h, nullptr, v[d].r.left + (r.left - v[k].r.left), v[d].r.top + (r.top - v[k].r.top), 0, 0, SWP_NOSIZE | SWP_NOZORDER);
+        if (z) ShowWindow(h, SW_MAXIMIZE);
+        return;
+    }
+    auto i = g_range.find(h); int z = i == g_range.end() ? -1 : i->second.first;
+    if (vk == VK_UP) Ranger(h, z == 1 || z == 5 ? 3 : z == 2 || z == 6 ? 4 : 0);
+    else if (vk == VK_DOWN) Ranger(h, z == 1 || z == 3 ? 5 : z == 2 || z == 4 ? 6 : 8);
+    else if (vk == VK_LEFT) Ranger(h, z == 2 || z == 4 || z == 6 ? 8 : 1);
+    else Ranger(h, z == 1 || z == 3 || z == 5 ? 8 : 2);
+}

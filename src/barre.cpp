@@ -1,0 +1,203 @@
+// La barre : trois îlots posés sur chaque écran.
+#include "interface.h"
+
+struct Barre;
+static vector<std::unique_ptr<Barre>> g_barres;
+static double g_force = 0;                       // jusqu'à quand la barre reste devant un jeu
+
+struct Bord : Surface {                          // fine bande au bas de l'écran, réveille la barre rangée
+    Barre* b = nullptr;
+    void Peindre(Toile& g) override { g.Plein(Boite(0, 0, L(), Ha()), 0, C(0, .01f)); }
+    void Entre_() override;
+};
+
+struct Barre : Surface {
+    Moniteur m; bool pleinEcran = false, rangee = false; Bord bord;
+    float glisse = 0;                            // 0 posée, 1 rangée
+    int prisId = 0; float prisX = 0; bool tire = false; wstring prisEpingle;
+    double survolDepuis = 0; int survolId = 0;
+    const wchar_t* Nom() override { return L"Barre Nacre"; }
+    float Taille() const { return (float)R.taille; }
+
+    void Poser(const Moniteur& mo) {
+        m = mo; ech = m.ech;
+        int h = (int)((Taille() + 20) * ech);
+        Placer(m.r.left, m.r.bottom - h, m.r.right - m.r.left, h);
+        if (!g_essai) {
+            RECT t = m.r; if (!R.cacher) t.bottom -= (int)((Taille() + 10) * ech);
+            if (!EqualRect(&t, &m.travail)) SystemParametersInfoW(SPI_SETWORKAREA, 0, &t, SPIF_SENDCHANGE);
+        }
+        bord.b = this; bord.ech = ech; bord.Placer(m.r.left, m.r.bottom - 2, W, 2);
+    }
+    bool Complete() const { return m.principal || R.autres == L"complete"; }
+
+    void Peindre(Toile& g) override {
+        float t = Taille(), w = L(), y = Ha() - t - 6 + (t + 14) * Anim(900001, rangee ? 1.f : 0.f, 16), ray = t * .36f;
+        auto ilot = [&](Rf r) {
+            g.Ombre(r, ray, 7, T.clair ? .10f : .26f);
+            g.Plein(r, ray, T.fond); g.Contour(r, ray, T.trait);
+        };
+        // ── Îlot de gauche : le symbole ──
+        float bx = 8;
+        if (Complete()) {
+            Rf r = Boite(bx, y, t, t); ilot(r);
+            float s = Sur(1);
+            g.Plein(Boite(bx + 4, y + 4, t - 8, t - 8), ray - 3, Fondu(T.plein, s));
+            g.Symbole(bx + t / 2, y + t / 2, t * (.46f + .05f * s), 1, s * .9f);
+            Ajouter(1, r, [this] { MenuBasculer(); }, [this] { MenuSysteme(); });
+        }
+        // ── Îlot de droite : état et heure ──
+        SYSTEMTIME st; GetLocalTime(&st);
+        wstring he = R.secondes ? Format(L"%02d:%02d:%02d", st.wHour, st.wMinute, st.wSecond) : Format(L"%02d:%02d", st.wHour, st.wMinute);
+        static const wchar_t* J[] = { L"dim.", L"lun.", L"mar.", L"mer.", L"jeu.", L"ven.", L"sam." };
+        static const wchar_t* M[] = { L"janv.", L"févr.", L"mars", L"avr.", L"mai", L"juin", L"juil.", L"août", L"sept.", L"oct.", L"nov.", L"déc." };
+        wstring da = Format(L"%s %d %s", J[st.wDayOfWeek], st.wDay, M[st.wMonth - 1]);
+        float lh = g.Largeur(he, 14.5f, 600), ld = g.Largeur(da, 12.5f, 400), hw = lh + ld + 34;
+        float dw = Complete() ? hw + 40 + 74 : hw, dx = w - 8 - dw;
+        Rf d = Boite(dx, y, dw, t); ilot(d);
+        float px = dx;
+        auto touche = [&](int id, float lw, Fn a, Fn b = {}) {
+            Rf z = Boite(px, y, lw, t); g.Plein(Boite(px + 4, y + 4, lw - 8, t - 8), ray - 3, Fondu(T.plein, Sur(id))); Ajouter(id, z, a, b); px += lw; return z;
+        };
+        if (Complete()) {
+            float cx = px; touche(2, 40, [this, cx] { PlateauBasculer(Ecran(cx + 20, 0).x); });
+            g.Icone("haut", cx + 20, y + t / 2, 17, T.doux);
+            float vx = px; touche(3, 74, [this, vx] { VoletBasculer(Ecran(vx + 37, 0).x); });
+            g.Icone(g_reseau == 0 ? "horsligne" : g_reseau == 2 ? "wifi" : "filaire", vx + 24, y + t / 2, 17, T.texte, 1.6f);
+            float v = Volume(); g.Icone(Muet() || v < .005f ? "muet" : v < .5f ? "sonbas" : "son", vx + 50, y + t / 2, 17, T.texte, 1.6f);
+        }
+        float kx = px; touche(4, hw, [this, kx, hw] { CalendrierBasculer(Ecran(kx + hw / 2, 0).x); });
+        g.Texte(he, Boite(kx + 14, y, lh + 2, t), 14.5f, 600, T.texte);
+        g.Texte(da, Boite(kx + 14 + lh + 8, y, ld + 2, t), 12.5f, 400, T.doux);
+        if (!g_avis.empty()) g.Nacre(Boite(kx + hw - 9, y + 9, 5, 5), 2.5f);
+
+        // ── Îlot du centre : les apps ──
+        auto gr = Groupes(Complete() ? nullptr : m.h);
+        if (gr.empty()) return;
+        float c = t - 2, libre = std::min(dx - 24 - (bx + t), (w - 2 * dw - 40)), n = (float)gr.size();
+        if (c * n + 8 > libre) c = std::max(26.f, (libre - 8) / n);
+        float aw = c * n + 8, ax = (w - aw) / 2; if (ax + aw > dx - 12) ax = dx - 12 - aw;
+        ax = Anim(900002, ax, 18); aw = Anim(900003, aw, 18);
+        ilot(Boite(ax, y, aw, t));
+        float ic = std::min(t * .54f, c * .68f), x = ax + 4;
+        for (auto& a : gr) {
+            int id = 1000 + (int)(Empreinte(a.cle) % 100000000);
+            float xa = Anim(id + 200000000, x - ax, 20) + ax;
+            if (tire && prisId == id) xa = souris.x / ech - c / 2;
+            bool act = false; for (auto& f : a.fen) if (f.h == g_active) act = true;
+            float s = Sur(id), k = Anim(id + 400000000, act ? 1.f : 0.f), ap = Anim(id + 600000000, appui == id ? 1.f : 0.f, 30);
+            Rf z = Boite(xa, y, c, t);
+            g.Plein(Boite(xa + 2, y + 4, c - 4, t - 8), ray - 3, Fondu(T.plein, std::max(s, k * .9f)));
+            float i = ic * (1 + s * .07f - ap * .10f), cy = y + t / 2 - 1.5f;
+            if (auto b = IconeDe(a.source)) g.Image(b, Boite(xa + c / 2 - i / 2, cy - i / 2, i, i));
+            else g.Icone("appli", xa + c / 2, cy, ic * .8f, T.doux);
+            float o = Anim(id + 800000000, a.fen.empty() ? 0.f : 1.f);
+            if (o > .01f) {
+                float l = 4 + 12 * k, ly = y + t - 7.5f;
+                if (a.clignote) g.Plein(Boite(xa + c / 2 - 8, ly, 16, 3), 1.5f, T.rouge);
+                else if (k > .02f) { g.Plein(Boite(xa + c / 2 - l / 2, ly, l, 3), 1.5f, Fondu(T.doux, (1 - k) * o)); g.Nacre(Boite(xa + c / 2 - l / 2, ly, l, 3), 1.5f, k * o); }
+                else g.Plein(Boite(xa + c / 2 - 2, ly, 4, 3), 1.5f, Fondu(T.doux, o));
+            }
+            Groupe q = a;
+            Ajouter(id, z, [this, q] { if (!tire) Clic(q); }, [this, q, xa, c] { MenuApp(q, Ecran(xa + c / 2, 0).x); }, [q] { if (!q.id.empty()) LancerApp(q.id); });
+            zones.back().glisse = [this, q, id](float mx, float) { Tirer(q, id, mx); };
+            if (survol == id && survolId != id) {
+                survolId = id; survolDepuis = Maintenant();
+                int cx = Ecran(xa + c / 2, 0).x, ht = Ecran(0, y).y;
+                Plus_tard(g_apercu ? 60 : 380, [this, q, id, cx, ht] { if (survol == id && !appui && !PanneauOuvert()) Apercu(q, cx, ht - (int)(10 * ech)); });
+            }
+            x += c;
+        }
+        if (survol < 1000) { if (survolId) ApercuFermer(); survolId = 0; }
+    }
+    static bool g_apercu;
+
+    void Clic(const Groupe& q) {
+        ApercuFermer(true);
+        if (q.fen.empty()) { LancerApp(q.id); return; }
+        if (q.fen.size() == 1) { Basculer(q.fen[0].h); return; }
+        // plusieurs fenêtres : on passe à la suivante
+        size_t k = 0; bool dedans = false;
+        for (size_t i = 0; i < q.fen.size(); i++) if (q.fen[i].h == g_active) { k = i; dedans = true; }
+        Activer(q.fen[dedans ? (k + 1) % q.fen.size() : 0].h);
+    }
+    void Tirer(const Groupe& q, int id, float mx) {
+        if (prisId != id) { prisId = id; prisX = mx; tire = false; }
+        if (!q.epingle || (!tire && fabsf(mx - prisX) < 8)) return;
+        if (!tire) { tire = true; ApercuFermer(true); }
+        // place visée parmi les épinglées
+        vector<Zone> zs = zones; int cible = 0;
+        for (auto& z : zs) if (z.id >= 1000 && z.id != id && (z.r.left + z.r.right) / 2 < mx) cible++;
+        auto i = std::find(R.epingles.begin(), R.epingles.end(), q.id);
+        if (i == R.epingles.end()) return;
+        int de = (int)(i - R.epingles.begin()); cible = std::min(cible, (int)R.epingles.size() - 1);
+        if (de != cible) { wstring e = *i; R.epingles.erase(i); R.epingles.insert(R.epingles.begin() + cible, e); BarresRedessiner(); }
+    }
+    void Epingler(const wstring& id, bool oui) {
+        auto i = std::find(R.epingles.begin(), R.epingles.end(), id);
+        if (oui && i == R.epingles.end()) R.epingles.push_back(id); else if (!oui && i != R.epingles.end()) R.epingles.erase(i);
+        R.Ecrire(); BarresRedessiner();
+    }
+    void MenuApp(const Groupe& q, int cx) {
+        ApercuFermer(true); vector<Entree> e;
+        if (!q.id.empty()) e.push_back({ "plus", q.fen.empty() ? L"Ouvrir" : L"Nouvelle fenêtre", [q] { LancerApp(q.id); } });
+        if (!q.id.empty()) e.push_back({ "epingle", q.epingle ? L"Détacher de la barre" : L"Garder dans la barre", [this, q] { Epingler(q.id, !q.epingle); } });
+        wstring exe; if (!q.fen.empty()) { DWORD p; GetWindowThreadProcessId(q.fen[0].h, &p); exe = CheminDuProcessus(p); }
+        if (!exe.empty() && Bas(exe).find(L"applicationframehost") == wstring::npos) e.push_back({ "dossier", L"Emplacement du fichier", [exe] { Outil(L"--montrer \"" + exe + L"\""); } });
+        if (!q.fen.empty()) {
+            e.push_back({ nullptr, L"", {} });
+            e.push_back({ "croix", q.fen.size() > 1 ? L"Tout fermer" : L"Fermer", [q] { for (auto& f : q.fen) PostMessageW(f.h, WM_SYSCOMMAND, SC_CLOSE, 0); }, true });
+        }
+        MenuPetit(cx - (int)(120 * ech), m.r.bottom - (int)((Taille() + 14) * ech), e);
+    }
+    void MenuSysteme() {
+        int y = m.r.bottom - (int)((Taille() + 14) * ech);
+        MenuPetit(m.r.left + (int)(8 * ech), y, {
+            { "taches", L"Gestionnaire des tâches", [] { Ouvrir(L"taskmgr.exe"); } },
+            { "terminal", L"Terminal", [] { Ouvrir(L"wt.exe"); } },
+            { "dossier", L"Fichiers", [] { Ouvrir(L"explorer.exe"); } },
+            { "ecran", L"Paramètres de Windows", [] { Ouvrir(L"ms-settings:"); } },
+            { nullptr, L"", {} },
+            { "reglages", L"Réglages de Nacre", [] { Outil(L"--reglages"); } },
+        });
+    }
+    void Message_Relache() { if (tire) { R.Ecrire(); Plus_tard(30, [this] { tire = false; prisId = 0; Redessiner(); }); } else prisId = 0; }
+    LRESULT Message(UINT ms, WPARAM, LPARAM, bool&) override { if (ms == WM_LBUTTONUP) Message_Relache(); return 0; }
+    void Molette(float d) override { if (survol == 3) { VolumeMettre(std::clamp(Volume() + d * .02f, 0.f, 1.f)); BarresRedessiner(); } }
+    void Sorti() override { if (R.cacher) Plus_tard(650, [this] { Etat(); }); ApercuFermer(); survolId = 0; }
+
+    void Etat() {                                // devant, derrière ou rangée
+        bool force = Maintenant() < g_force || PanneauOuvert();
+        pleinEcran = PleinEcran(m.h);
+        bool cache = pleinEcran && !force;
+        POINT p; GetCursorPos(&p); RECT z{ X, Y, X + W, Y + H };
+        bool dessus = PtInRect(&z, p) && !rangee;
+        bool r = R.cacher && !force && !dessus;
+        if (r != rangee) { rangee = r; Redessiner(); }
+        if (cache == visible) { if (cache) Cacher(false); else { visible = true; alpha = 1; decal = 0; Rendre(); ShowWindow(h, SW_SHOWNOACTIVATE); } }
+        if (!cache) SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        bool veille = R.cacher && !pleinEcran;
+        if (veille != bord.visible) { if (veille) { bord.visible = true; bord.Rendre(); ShowWindow(bord.h, SW_SHOWNOACTIVATE); } else bord.Cacher(false); }
+    }
+};
+bool Barre::g_apercu = false;
+void Bord::Entre_() { b->rangee = false; b->Redessiner(); b->visible = true; Plus_tard(900, [q = b] { q->Etat(); }); }
+
+void ApercuEtat(bool ouvert) { Barre::g_apercu = ouvert; }
+void BarresRefaire() {
+    g_barres.clear();
+    for (auto& m : Moniteurs()) {
+        if (!m.principal && R.autres == L"aucune") {
+            if (!g_essai && !EqualRect(&m.r, &m.travail)) SystemParametersInfoW(SPI_SETWORKAREA, 0, &m.r, SPIF_SENDCHANGE);
+            continue;
+        }
+        auto b = std::make_unique<Barre>();
+        b->Creer(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW); b->bord.Creer(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
+        b->Poser(m); b->Etat(); g_barres.push_back(std::move(b));
+    }
+}
+void BarreDebut() { BarresRefaire(); }
+void BarresRedessiner() { for (auto& b : g_barres) { b->Etat(); b->Redessiner(); } }
+void BarreMontrer(bool) { g_force = Maintenant() + 1.2; for (auto& b : g_barres) b->Etat(); Plus_tard(1300, [] { for (auto& b : g_barres) b->Etat(); }); }
+RECT AncreMenu(const Moniteur& m) { RECT r = m.r; r.bottom -= (int)((R.taille + 12) * m.ech); return r; }
+bool PhotoBarre(const wstring& c) { return !g_barres.empty() && g_barres[0]->Photo(c); }
