@@ -8,6 +8,14 @@
 int g_reseau = 1;
 enum { K_FICHIERS = 1, K_EXEC, K_BUREAU, K_CHERCHER, K_VOLET, K_CAL, K_PARAM, K_MENU2, K_REDUIRE, K_CAPTURE, K_IMPR, K_TAB, K_TABAR, K_TABWIN, K_PROJ, K_TACHES, K_HAUT, K_BAS, K_GAUCHE, K_DROITE, K_MGAUCHE, K_MDROITE, K_CHIFFRE = 100 };
 
+static bool g_fleches = false;
+void ClavierBrut(LPARAM l) {
+    RAWINPUT r; UINT n = sizeof r; if (GetRawInputData((HRAWINPUT)l, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) == (UINT)-1 || r.header.dwType != RIM_TYPEKEYBOARD) return;
+    USHORT k = r.data.keyboard.VKey; if ((r.data.keyboard.Flags & RI_KEY_BREAK) || k < VK_LEFT || k > VK_DOWN) return;
+    if (GetAsyncKeyState(VK_LWIN) >= 0 && GetAsyncKeyState(VK_RWIN) >= 0) return;
+    if (GetAsyncKeyState(VK_CONTROL) < 0 || GetAsyncKeyState(VK_MENU) < 0) return;
+    RangerTouche(k, GetAsyncKeyState(VK_SHIFT) < 0);
+}
 void ClavierDebut(HWND h) {
     RegisterShellHookWindow(h);
     if (g_essai) return;
@@ -18,7 +26,12 @@ void ClavierDebut(HWND h) {
         { K_PARAM, MOD_WIN, 'I' }, { K_MENU2, MOD_WIN, 'X' }, { K_REDUIRE, MOD_WIN, 'M' }, { K_CAPTURE, MOD_WIN | MOD_SHIFT, 'S' }, { K_IMPR, 0, VK_SNAPSHOT }, { K_TAB, MOD_ALT, VK_TAB }, { K_TABAR, MOD_ALT | MOD_SHIFT, VK_TAB },
         { K_TABWIN, MOD_WIN, VK_TAB }, { K_PROJ, MOD_WIN, 'P' }, { K_TACHES, MOD_CONTROL | MOD_SHIFT, VK_ESCAPE }, { K_HAUT, MOD_WIN, VK_UP }, { K_BAS, MOD_WIN, VK_DOWN }, { K_GAUCHE, MOD_WIN, VK_LEFT }, { K_DROITE, MOD_WIN, VK_RIGHT },
         { K_MGAUCHE, MOD_WIN | MOD_SHIFT, VK_LEFT }, { K_MDROITE, MOD_WIN | MOD_SHIFT, VK_RIGHT } };
-    int rate = 0; for (auto& k : t) if (!RegisterHotKey(h, k.id, k.mod, k.vk)) { rate++; Journal(L"raccourci %d refusé", k.id); }
+    int rate = 0; for (auto& k : t) if (!RegisterHotKey(h, k.id, k.mod, k.vk)) {
+        rate++; Journal(L"raccourci %d refusé", k.id);
+        if (k.id >= K_HAUT && k.id <= K_MDROITE) g_fleches = true;
+    }
+    // Windows garde Win + flèches pour lui sans rien en faire : on les écoute à côté, sans passer devant les autres apps
+    if (g_fleches) { RAWINPUTDEVICE d{ 1, 6, RIDEV_INPUTSINK, h }; if (!RegisterRawInputDevices(&d, 1, sizeof d)) Journal(L"flèches : écoute refusée (%u)", GetLastError()); }
     for (int i = 1; i <= 9; i++) RegisterHotKey(h, K_CHIFFRE + i, MOD_WIN, '0' + i);
     Journal(L"clavier prêt, %d raccourci(s) refusé(s)", rate);
 }

@@ -49,7 +49,7 @@ void Theme::Charger() {
     int k = 0; for (int i = 0; i < 6; i++) if (R.accent == t[i].n) k = i;
     for (int i = 0; i < 4; i++) {
         acc[i] = C(t[k].c[i]);
-        if (clair) acc[i] = Entre(acc[i], C(k == 5 ? 0x30333D : t[k].c[(i + 1) % 4]), .25f), acc[i].r *= .86f, acc[i].g *= .84f, acc[i].b *= .88f;
+        if (clair) acc[i] = Entre(acc[i], C(k == 5 ? 0x30333D : t[k].c[(i + 1) % 4]), .25f), acc[i].r *= .97f, acc[i].g *= .94f, acc[i].b *= .98f;
     }
     surAccent = C(0x12131A);
     if (clair && k == 5) surAccent = C(0xFFFFFF);

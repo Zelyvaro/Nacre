@@ -4,7 +4,7 @@
 #include <psapi.h>
 
 int OutilPrincipal(const vector<wstring>& a);
-void PhotosPanneaux(const wstring& d, int); bool PhotoBarre(const wstring&); Surface* MenuSurface(); void PoserLimites();
+void PhotosPanneaux(const wstring& d, int); bool PhotoBarre(const wstring&); Surface* MenuSurface(); void ClavierBrut(LPARAM);
 HWND g_noyau = nullptr; wstring g_majPrete; static UINT g_hook, g_barres; static int g_code = 0;
 
 // ── Fil de l'interface ──
@@ -29,6 +29,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         switch (w) { case HSHELL_TASKMAN: MenuBasculer(); break; case HSHELL_APPCOMMAND: CommandeApp(GET_APPCOMMAND_LPARAM(l)); return 1; case HSHELL_FLASH: { extern std::map<HWND, bool> g_clignote; if ((HWND)l != GetForegroundWindow()) g_clignote[(HWND)l] = true; Bientot(); break; } case HSHELL_REDRAW: case HSHELL_WINDOWCREATED: case HSHELL_WINDOWDESTROYED: case HSHELL_WINDOWACTIVATED: case HSHELL_RUDEAPPACTIVATED: case HSHELL_MONITORCHANGED: case HSHELL_WINDOWREPLACED: Bientot(); break; } return 0;
     }
     switch (m) {
+    case WM_INPUT: ClavierBrut(l); break;
     case WM_HOTKEY: ClavierRaccourci((int)w); return 0;
     case WM_TIMER:
         if (w == 1) { Horloge(); BarresRedessiner(); } else if (w == 2) { static size_t n = 0; FenetresRelire(); size_t k = g_fen.size(); for (auto& f : g_fen) k = k * 31 + (size_t)f.h + (size_t)f.mon + f.mini; k = k * 31 + (size_t)g_active; if (k != n) { n = k; BarresRedessiner(); } } else if (w == 5) { if (R.maj) MajVoir(); } else if (w == 6) { LASTINPUTINFO i{ sizeof i }; GetLastInputInfo(&i); if (R.maj && !g_majPrete.empty() && GetTickCount() - i.dwTime > 240000 && !PleinEcran(Moniteurs()[0].h)) MajPoser(); }

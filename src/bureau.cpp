@@ -44,9 +44,9 @@ static wstring CheminFond(int i) { auto& m = g_mon[i]; wstring c = R.fond; if (c
     return Donnees() + Format(L"\\fonds\\%016llx-%dx%d.bgra", Empreinte(c), m.r.right - m.r.left, m.r.bottom - m.r.top); }
 static bool Charger(int i) {
     auto& m = g_mon[i]; int w = m.r.right - m.r.left, h = m.r.bottom - m.r.top; Fond& f = g_fonds[i]; if (f.bmp) return true;
-    f.f = CreateFileW(CheminFond(i).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr); if (f.f == INVALID_HANDLE_VALUE) { f.f = nullptr; return false; }
+    f.f = CreateFileW(CheminFond(i).c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr); if (f.f == INVALID_HANDLE_VALUE) { f.f = nullptr; return false; }
     LARGE_INTEGER t{}; GetFileSizeEx(f.f, &t); if (t.QuadPart != (LONGLONG)w * h * 4) { CloseHandle(f.f); f.f = nullptr; return false; }
-    f.map = CreateFileMappingW(f.f, nullptr, PAGE_WRITECOPY, 0, 0, nullptr); BITMAPINFO bi{}; bi.bmiHeader = { sizeof(BITMAPINFOHEADER), w, -h, 1, 32 }; void* p; if (f.map) f.bmp = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &p, f.map, 0); return f.bmp != nullptr;
+    f.map = CreateFileMappingW(f.f, nullptr, PAGE_READWRITE, 0, 0, nullptr); BITMAPINFO bi{}; bi.bmiHeader = { sizeof(BITMAPINFOHEADER), w, -h, 1, 32 }; void* p; if (f.map) f.bmp = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &p, f.map, 0); if (!f.bmp) Journal(L"fond : projection refusée (%u)", GetLastError()); return f.bmp != nullptr;
 }
 static void Fonds() {
     for (auto& f : g_fonds) { if (f.bmp) DeleteObject(f.bmp); if (f.map) CloseHandle(f.map); if (f.f) CloseHandle(f.f); } g_fonds.assign(g_mon.size(), {});

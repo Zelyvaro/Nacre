@@ -53,7 +53,7 @@ bool BasculerVersNacre() {
         bool fini = h && WaitForSingleObject(h, 8000) == WAIT_OBJECT_0; if (h) CloseHandle(h);
         if (!fini) { Journal(L"bascule : l'explorateur ne s'est pas fermé"); return false; }
     }
-    Processus({ L"StartMenuExperienceHost.exe", L"SearchHost.exe", L"ShellExperienceHost.exe", L"Widgets.exe", L"WidgetBoard.exe" }, Finir); SessionOuverte();
+    Processus({ L"StartMenuExperienceHost.exe", L"SearchHost.exe", L"ShellExperienceHost.exe", L"ShellHost.exe", L"Widgets.exe", L"WidgetBoard.exe" }, Finir); SessionOuverte();
     wstring l = L"\"" + Cible() + L"\" --garde"; STARTUPINFOW s{ sizeof s }; PROCESS_INFORMATION p{}; if (!CreateProcessW(nullptr, l.data(), nullptr, nullptr, FALSE, CREATE_BREAKAWAY_FROM_JOB, nullptr, nullptr, &s, &p) && !CreateProcessW(nullptr, l.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s, &p)) { ShellExecuteW(nullptr, nullptr, L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL); return false; }
     CloseHandle(p.hThread); CloseHandle(p.hProcess); for (int i = 0; i < 100 && !EnMarche(); i++) Sleep(100); return EnMarche();
 }
@@ -63,6 +63,9 @@ void BasculerVersWindows() {
     bool remettre = false; wstring av; if (EstShell()) { av = RegLire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); remettre = true; RegEffacer(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); } ArreterInterface(SORTIE_WINDOWS); Sleep(300);
     wchar_t w[MAX_PATH]; GetWindowsDirectoryW(w, MAX_PATH); wstring l = wstring(w) + L"\\explorer.exe"; STARTUPINFOW s{ sizeof s }; PROCESS_INFORMATION p{}; if (CreateProcessW(l.c_str(), nullptr, nullptr, nullptr, FALSE, CREATE_BREAKAWAY_FROM_JOB, nullptr, nullptr, &s, &p) || CreateProcessW(l.c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s, &p)) { CloseHandle(p.hThread); CloseHandle(p.hProcess); }
     for (int i = 0; i < 100 && !FindWindowW(L"Shell_TrayWnd", nullptr); i++) Sleep(100); Sleep(1500); if (remettre) RegEcrire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell", av);
+    // Parure a été fermé à la bascule : l'explorateur ne relance rien en cours de session, on le fait pour lui
+    wstring pa = RegLire(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", L"Parure"); bool la = false; Processus({ L"Parure.exe" }, [&](DWORD) { la = true; });
+    if (!pa.empty() && !la) { STARTUPINFOW s2{ sizeof s2 }; PROCESS_INFORMATION p2{}; if (CreateProcessW(nullptr, pa.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s2, &p2)) { CloseHandle(p2.hThread); CloseHandle(p2.hProcess); } }
 }
 void EffacerNacre(bool donnees) {
     PoserShell(false); if (EnMarche()) BasculerVersWindows(); PoserShell(false); DeleteFileW(MenuDem().c_str()); RegDeleteTreeW(HKEY_CURRENT_USER, CLE_RETRAIT); RegDeleteTreeW(HKEY_CURRENT_USER, CLE_NACRE);
