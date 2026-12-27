@@ -12,6 +12,7 @@ public static class U {
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("user32.dll")] public static extern uint MapVirtualKeyW(uint c, uint t);
   [DllImport("user32.dll")] public static extern void keybd_event(byte v, byte s, uint f, UIntPtr e);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
@@ -27,7 +28,9 @@ function Dire($t) { $lignes.Add($t); Write-Host $t }
 function Voir($nom, $ok, $detail = '') { if ($ok) { Dire "OK    $nom $detail" } else { $script:rate++; Dire "RATE  $nom $detail" } }
 function Image($nom) { try { $s = [Windows.Forms.SystemInformation]::VirtualScreen; $b = [Drawing.Bitmap]::new($s.Width, $s.Height); $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($s.X, $s.Y, 0, 0, $b.Size); $b.Save("$dos\$nom.png"); $g.Dispose(); $b.Dispose() } catch { Dire "image $nom : $_" } }
 function Attendre([scriptblock]$c, $s = 10) { $f = (Get-Date).AddSeconds($s); while ((Get-Date) -lt $f) { if (& $c) { return $true }; Start-Sleep -Milliseconds 150 }; return [bool](& $c) }
-function Touches([byte[]]$v) { foreach ($k in $v) { [U]::keybd_event($k, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }; [array]::Reverse($v); foreach ($k in $v) { [U]::keybd_event($k, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 } }
+# comme un vrai clavier : code matériel, et marque « étendue » pour Windows et les flèches
+function Touche($k, $f) { $e = if ($k -in 0x5B, 0x5C -or ($k -ge 0x21 -and $k -le 0x2E)) { 1 } else { 0 }; [U]::keybd_event($k, [byte][U]::MapVirtualKeyW($k, 0), $f -bor $e, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }
+function Touches([byte[]]$v) { foreach ($k in $v) { Touche $k 0 }; [array]::Reverse($v); foreach ($k in $v) { Touche $k 2 } }
 function Visible($t) { $h = [U]::FindWindowW('Nacre.Surface', $t); $h -ne [IntPtr]::Zero -and [U]::IsWindowVisible($h) }
 function Prive($noms) { [math]::Round((Get-Process $noms -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB, 1) }
 $shell = 'explorer', 'StartMenuExperienceHost', 'SearchHost', 'ShellExperienceHost', 'ShellHost'

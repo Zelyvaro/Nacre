@@ -11,9 +11,12 @@ enum { K_FICHIERS = 1, K_EXEC, K_BUREAU, K_CHERCHER, K_VOLET, K_CAL, K_PARAM, K_
 static bool g_fleches = false;
 void LibererRaccourcis();
 void ClavierBrut(LPARAM l) {
+    static int recus = 0; if (!recus++) Journal(L"flèches : l'écoute reçoit le clavier");
     RAWINPUT r; UINT n = sizeof r; if (GetRawInputData((HRAWINPUT)l, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) == (UINT)-1 || r.header.dwType != RIM_TYPEKEYBOARD) return;
-    USHORT k = r.data.keyboard.VKey; if ((r.data.keyboard.Flags & RI_KEY_BREAK) || k < VK_LEFT || k > VK_DOWN) return;
-    if (GetAsyncKeyState(VK_LWIN) >= 0 && GetAsyncKeyState(VK_RWIN) >= 0) return;
+    // l'état de la touche Windows vient de la même file : GetAsyncKeyState peut déjà être passé à la suite
+    static bool win = false; USHORT k = r.data.keyboard.VKey; bool haut = r.data.keyboard.Flags & RI_KEY_BREAK;
+    if (k == VK_LWIN || k == VK_RWIN) { win = !haut; return; }
+    if (haut || k < VK_LEFT || k > VK_DOWN || !win) return;
     if (GetAsyncKeyState(VK_CONTROL) < 0 || GetAsyncKeyState(VK_MENU) < 0) return;
     static int dit = 0; if (dit++ < 3) { wchar_t c[64] = L""; GetClassNameW(GetForegroundWindow(), c, 64); Journal(L"Win + flèche %u sur %s", k, c); }
     RangerTouche(k, GetAsyncKeyState(VK_SHIFT) < 0);
@@ -33,7 +36,7 @@ void ClavierDebut(HWND h) {
         if (k.id >= K_HAUT && k.id <= K_MDROITE) g_fleches = true;
     }
     // Windows garde Win + flèches pour lui sans rien en faire : on les écoute à côté, sans passer devant les autres apps
-    if (g_fleches) { RAWINPUTDEVICE d{ 1, 6, RIDEV_INPUTSINK, h }; if (!RegisterRawInputDevices(&d, 1, sizeof d)) Journal(L"flèches : écoute refusée (%u)", GetLastError()); }
+    if (g_fleches) { RAWINPUTDEVICE d{ 1, 6, RIDEV_INPUTSINK, h }; if (!RegisterRawInputDevices(&d, 1, sizeof d)) Journal(L"flèches : écoute refusée (%u)", GetLastError()); else Journal(L"flèches : écoute en place"); }
     for (int i = 1; i <= 9; i++) RegisterHotKey(h, K_CHIFFRE + i, MOD_WIN, '0' + i);
     Journal(L"clavier prêt, %d raccourci(s) refusé(s)", rate);
 }
