@@ -60,13 +60,15 @@ Voir "la zone de travail n'a pas bougé" ((Zone) -eq $zone) "$(Zone)"
 Touches 0x5B; Voir "la touche Windows répond toujours" (Attendre { Visible 'Menu Nacre' } 6); Start-Sleep 1; Touches 0x5B; Start-Sleep 1; Voir "et elle le referme (toujours)" (-not (Visible 'Menu Nacre')); if (Visible 'Menu Nacre') { Touches 0x1B }; Image 'apres'
 
 Serie 'app du Store refermée'
-# Nacre relancé, comme après une mise à jour : la touche doit répondre encore
-$i = [uint32]0; [void][U]::GetWindowThreadProcessId([U]::FindWindowW('Nacre.Surface', 'Barre Nacre'), [ref]$i); Stop-Process -Id $i -Force; Start-Sleep 2; Voir "Nacre relancé" (Attendre { Visible 'Barre Nacre' } 12); Start-Sleep 3
-Touches 0x5B; Voir "la touche Windows répond après une relance" (Attendre { Visible 'Menu Nacre' } 6); Start-Sleep 1; Touches 0x5B; Start-Sleep 1; Voir "et elle le referme (relance)" (-not (Visible 'Menu Nacre')); if (Visible 'Menu Nacre') { Touches 0x1B }; Start-Sleep 1
 # Nacre occupé pendant l'appui, comme sur un PC qui rame : figé juste avant, réveillé après
 Add-Type 'using System; using System.Runtime.InteropServices; public static class G { [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr p); [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr p); }'
 function Rame($ms) { $q = [uint32]0; [void][U]::GetWindowThreadProcessId([U]::FindWindowW('Nacre.Noyau', $rien), [ref]$q); $p = Get-Process -Id $q; [U]::keybd_event(0x5B, 0x5B, 1, [UIntPtr]::Zero); Start-Sleep -Milliseconds 30; [void][G]::NtSuspendProcess($p.Handle); Start-Sleep -Milliseconds 20; [U]::keybd_event(0x5B, 0x5B, 3, [UIntPtr]::Zero); Start-Sleep -Milliseconds $ms; [void][G]::NtResumeProcess($p.Handle); Start-Sleep -Milliseconds 1200 }
-foreach ($ms in 150, 450, 900, 1400) { Rame $ms; $o = Visible 'Menu Nacre'; if (-not $o) { Touches 0x5B; Start-Sleep 1 }; Rame $ms; $f = -not (Visible 'Menu Nacre'); if (-not $f) { Touches 0x1B; Start-Sleep 1 }; Voir "Nacre occupé $ms ms : la touche ouvre et referme" ($o -and $f) "ouvre $o, referme $f" }
+function Occupe($quand) { foreach ($ms in 150, 450, 900, 1400) { Rame $ms; $o = Visible 'Menu Nacre'; if (-not $o) { Touches 0x5B; Start-Sleep 1 }; Rame $ms; $f = -not (Visible 'Menu Nacre'); if (-not $f) { Touches 0x1B; Start-Sleep 1 }; Voir "Nacre occupé $ms ms, $quand : la touche ouvre et referme" ($o -and $f) "ouvre $o, referme $f" } }
+Occupe 'après une app du Store'
+# Nacre relancé, comme après une mise à jour : la touche doit répondre encore
+$i = [uint32]0; [void][U]::GetWindowThreadProcessId([U]::FindWindowW('Nacre.Surface', 'Barre Nacre'), [ref]$i); Stop-Process -Id $i -Force; Start-Sleep 2; Voir "Nacre relancé" (Attendre { Visible 'Barre Nacre' } 12); Start-Sleep 3
+Touches 0x5B; Voir "la touche Windows répond après une relance" (Attendre { Visible 'Menu Nacre' } 6); Start-Sleep 1; Touches 0x5B; Start-Sleep 1; Voir "et elle le referme (relance)" (-not (Visible 'Menu Nacre')); if (Visible 'Menu Nacre') { Touches 0x1B }; Start-Sleep 1
+Occupe 'après une relance'
 # Windows annonce parfois l'appui bien après le relâchement : le menu refermé ne doit pas se rouvrir
 Add-Type 'using System.Runtime.InteropServices; public static class S { [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern uint RegisterWindowMessageW(string n); }'
 $annonce = [S]::RegisterWindowMessageW('SHELLHOOK')
