@@ -12,6 +12,13 @@ public static class H {
   public static string Police() { var m = new M(); m.cb = Marshal.SizeOf(m); SystemParametersInfoW(0x29, m.cb, ref m, 0); return m.msg.n + "/" + m.cap.n + "/" + m.menu.n; }
 }
 "@
+# ce que Windows montre vraiment, demandé dans un processus neuf : couleurs des icônes, largeur d'un texte en Segoe UI
+@'
+Add-Type -AssemblyName System.Drawing; Add-Type 'using System; using System.Runtime.InteropServices; public static class S { [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct I { public IntPtr h; public int i; public uint a; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string n; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string t; } [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SHGetFileInfoW(string p, uint a, ref I i, int c, uint f); }'
+foreach ($c in "$env:TEMP\dossier-neuf", 'C:\') { [void](New-Item -ItemType Directory -Force "$env:TEMP\dossier-neuf"); $i = New-Object S+I; [void][S]::SHGetFileInfoW($c, 0, [ref]$i, [Runtime.InteropServices.Marshal]::SizeOf($i), 0x100); $b = [Drawing.Icon]::FromHandle($i.h).ToBitmap(); $r = $g = $v = $n = 0; foreach ($y in 0..($b.Height - 1)) { foreach ($x in 0..($b.Width - 1)) { $p = $b.GetPixel($x, $y); if ($p.A -gt 200) { $r += $p.R; $g += $p.G; $v += $p.B; $n++ } } }; "$([int]($r / $n)),$([int]($g / $n)),$([int]($v / $n))" }
+$b = New-Object Drawing.Bitmap 900, 90; $g = [Drawing.Graphics]::FromImage($b); [int]$g.MeasureString('Mémoire, gestion, Rangement 0123', (New-Object Drawing.Font 'Segoe UI', 40)).Width
+'@ | Set-Content "$dos\montre.ps1" -Encoding utf8BOM
+function Montre { @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$dos\montre.ps1") }
 function Lancer_($a) { $p = Start-Process $exe $a -PassThru; if (-not $p.WaitForExit(90000)) { $p.Kill(); return 'trop long' }; $p.ExitCode }
 function Etat($cles) { $l = foreach ($c in $cles) { if (Test-Path $c) { @(Get-Item $c) + @(Get-ChildItem $c -Recurse -ErrorAction SilentlyContinue) | ForEach-Object { $k = $_; foreach ($n in $k.GetValueNames()) { "$($k.Name)|$n|$($k.GetValueKind($n))|$($k.GetValue($n, $null, 'DoNotExpandEnvironmentNames') -join ',')" } } } }; $l | Sort-Object }
 function Ecarts($a, $b) { @(Compare-Object @($a) @($b) | Select-Object -First 6 | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" }) -join ' ; ' }
@@ -19,6 +26,7 @@ $machine = $fonts, "$expl\Shell Icons", "$expl\FolderDescriptions", 'HKLM:\SOFTW
 $compte = 'HKCU:\Control Panel\Colors', 'HKCU:\AppEvents\Schemes', 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts', 'HKCU:\Software\Classes\Folder', 'HKCU:\Software\Classes\Directory', 'HKCU:\Software\Classes\Drive', 'HKCU:\Software\Classes\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}', 'HKCU:\Software\Classes\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}'
 $m0 = Etat $machine; $c0 = Etat $compte; $p0 = [H]::Police()
 function Fenetres($nom) { $p = Start-Process control.exe 'main.cpl' -PassThru; Start-Sleep 3; Start-Process explorer.exe 'shell:MyComputerFolder'; Start-Sleep 5; Image $nom; Get-Process rundll32 -ErrorAction SilentlyContinue | Stop-Process -Force; (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() } }
+$v0 = Montre; Dire "INFO  avant : $($v0 -join ' / ')"
 Fenetres 'windows-avant'
 
 # le compte
@@ -37,13 +45,14 @@ Voir "les fichiers de Windows sont intacts" ((Get-AuthenticodeSignature "$env:wi
 foreach ($n in 'segoeui', 'segoeuib', 'segoeuil', 'segoeuisl', 'seguisb', 'segoeuii', 'segoeuiz') { for ($k = 0; $k -lt 12 -and [H]::RemoveFontResourceW("$env:windir\Fonts\$n.ttf"); $k++) {} }
 Get-ChildItem "$env:windir\Fonts\nacre-*.ttf" | ForEach-Object { [void][H]::AddFontResourceW($_.FullName) }
 Stop-Process -Name explorer -Force; Start-Sleep 6; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 5 }
-Fenetres 'windows-apres'
+Fenetres 'windows-apres'; $v1 = Montre; Dire "INFO  après : $($v1 -join ' / ')"; Voir "Windows montre le dossier de Nacre" ($v1[0] -ne $v0[0]) "$($v0[0]) puis $($v1[0])"; Voir "Windows montre le disque de Nacre" ($v1[1] -ne $v0[1]) "$($v0[1]) puis $($v1[1])"; Voir "Windows écrit avec la police de Nacre" ($v1[2] -ne $v0[2]) "$($v0[2]) puis $($v1[2])"
+Write-Host "::notice::avant $($v0 -join ' / ') ; après $($v1 -join ' / ')"
 
 Copy-Item "$env:LOCALAPPDATA\Nacre\journal.txt" "$dos\journal-coeur.txt" -ErrorAction SilentlyContinue
 # tout rendu
 Voir "la machine est rendue" ((Lancer_ '--coeur rendre') -eq 0); $e = Ecarts $m0 (Etat $machine); Voir "registre de la machine à l'identique" (-not $e) $e
 $p = Start-Process $exe '--retirer-tout' -PassThru; [void]$p.WaitForExit(90000); Start-Sleep 3
-$e = Ecarts $c0 (Etat $compte); Voir "registre du compte à l'identique" (-not $e) $e; Voir "la police d'origine revient" ([H]::Police() -eq $p0) ([H]::Police())
+$e = Ecarts $c0 (Etat $compte); Voir "registre du compte à l'identique" (-not $e) $e; $v2 = Montre; Voir "les icônes d'origine reviennent" ("$($v2[0..1])" -eq "$($v0[0..1])") ($v2 -join " / "); Voir "la police d'origine revient" ([H]::Police() -eq $p0) ([H]::Police())
 Voir "plus rien de Nacre au registre" (-not (Test-Path 'HKCU:\Software\Nacre'))
 
 # les nouvelles fenêtres
