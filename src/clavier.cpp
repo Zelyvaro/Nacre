@@ -21,7 +21,7 @@ static bool g_prises = false; void ClavierRaccourci(int id);
 static bool g_tenue = false, g_brutSeule = false, g_traite = false, g_avant = false; static DWORD g_bas = 0, g_haut = 0, g_dernier = 0, g_fait = 0; double g_menuPerdu = -10;
 // quand : l'heure de la touche elle-même, pas celle où on la lit ; un PC qui rame ne compte donc pas deux fois le même appui
 static bool Apres(DWORD a, DWORD b) { return (int)(a - b) >= 0; }
-static void Trace(const wchar_t* q, DWORD t) { static bool la = !Env(L"NACRE_TRACE").empty(); if (la) { auto m = MenuSurface(); Journal(L"trace %s à %u, lu %u : menu %d, tenue %d, avant %d, servi %d", q, t, GetTickCount(), m && m->visible, g_tenue, g_avant, g_traite); } }
+static void Trace(const wchar_t* q, DWORD t) { static bool la = !RegLire(HKEY_CURRENT_USER, L"Software\\Nacre", L"Trace").empty(); if (la) { auto m = MenuSurface(); Journal(L"trace %s à %u, lu %u, seule %d, crochet %d : menu %d, tenue %d, avant %d, servi %d", q, t, GetTickCount(), g_seule, g_crochet != nullptr, m && m->visible, g_tenue, g_avant, g_traite); } }
 void ToucheMenu(DWORD quand) {
     Trace(L"signal", quand); bool appui = g_bas && Apres(quand, g_bas) && (g_tenue || Apres(g_haut + 60, quand)); if (appui) { if (g_traite) return; g_traite = true; }
     g_fait = quand; if (ArretLa()) { ArretFermer(); return; } auto m = MenuSurface(); bool la = m && m->visible;
@@ -35,7 +35,7 @@ static LRESULT CALLBACK Crochet(int c, WPARAM w, LPARAM l) {
         if (!win) g_seule = false;
         else if (haut && g_seule) {      // une touche muette avant le relâchement : Windows n'ouvre pas son propre menu
             g_seule = false; INPUT t[3]{}; for (auto& x : t) { x.type = INPUT_KEYBOARD; x.ki.dwExtraInfo = MARQUE; x.ki.wVk = 0xE8; } t[1].ki.dwFlags = KEYEVENTF_KEYUP; t[2].ki.wVk = (WORD)k; t[2].ki.wScan = (WORD)MapVirtualKeyW(k, 0); t[2].ki.dwFlags = KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY;
-            if (SendInput(3, t, sizeof(INPUT)) == 3) { DWORD q = ((KBDLLHOOKSTRUCT*)l)->time; DansInterface([q] { ToucheMenu(q); }); return 1; }
+            Trace(L"crochet", ((KBDLLHOOKSTRUCT*)l)->time); if (SendInput(3, t, sizeof(INPUT)) == 3) { DWORD q = ((KBDLLHOOKSTRUCT*)l)->time; DansInterface([q] { ToucheMenu(q); }); return 1; }
         }
     }
     if (c == HC_ACTION && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN)) {
