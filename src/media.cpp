@@ -68,7 +68,7 @@ static void EffacesEcrire() { std::string s; for (auto& e : g_effaces) s += std:
 void AvisLire() {
     if (g_essai) return;
     AuFond([] {
-        auto l = UserNotificationListener::Current(); if (l.RequestAccessAsync().get() != UserNotificationListenerAccessStatus::Allowed) return;
+        auto l = UserNotificationListener::Current(); if (auto s = l.RequestAccessAsync().get(); s != UserNotificationListenerAccessStatus::Allowed) { static bool dit = false; if (!dit) { dit = true; Journal(L"notifications : accès refusé (%d)", (int)s); } return; }
         vector<UnAvis> v;
         for (auto n : l.GetNotificationsAsync(NotificationKinds::Toast).get()) try {
             UnAvis a; a.id = n.Id(); a.ne = n.CreationTime().time_since_epoch().count(); try { auto i = n.AppInfo(); a.source = L"app:" + wstring(i.AppUserModelId()); a.app = i.DisplayInfo().DisplayName(); } catch (...) {}

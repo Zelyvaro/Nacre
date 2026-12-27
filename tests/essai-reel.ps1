@@ -133,9 +133,12 @@ $bm = [Drawing.Bitmap]::new("$dos\35-fond.png"); $px = $bm.GetPixel(900, 500); $
 # ── Notifications ──
 @'
 [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
-foreach ($t in $args) { $x = New-Object Windows.Data.Xml.Dom.XmlDocument; $x.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$t</text><text>Corps</text></binding></visual><audio silent='true'/></toast>"); [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show((New-Object Windows.UI.Notifications.ToastNotification $x)) }
+$q = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'; "services : $((Get-Service Wpn* | ForEach-Object { "$($_.Name) $($_.Status)" }) -join ', ') ; réglage : $([Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($q).Setting)"
+foreach ($t in $args) { $x = New-Object Windows.Data.Xml.Dom.XmlDocument; $x.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$t</text><text>Corps</text></binding></visual><audio silent='true'/></toast>"); [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($q).Show((New-Object Windows.UI.Notifications.ToastNotification $x)); Start-Sleep 1 }
+"historique : $([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($q).Count)"
 '@ | Set-Content "$w\avis.ps1" -Encoding utf8BOM
-function Avis { Start-Process powershell.exe (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$w\avis.ps1") + $args) -Wait -WindowStyle Hidden; Start-Sleep 5 }
+Get-Service WpnService, WpnUserService* -ErrorAction SilentlyContinue | Where-Object Status -ne 'Running' | ForEach-Object { Set-Service $_.Name -StartupType Manual -ErrorAction SilentlyContinue; Start-Service $_.Name -ErrorAction SilentlyContinue }
+function Avis { Dire "INFO  $((& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$w\avis.ps1" @args 2>&1) -join ' | ')"; Start-Sleep 5 }
 function Calendrier($photo) { Touches 0x5B, 0x4E; [void](Attendre { Visible 'Nacre' } 3); Start-Sleep 1; Image $photo; $r = New-Object U+R; [void][U]::GetWindowRect([U]::FindWindowW('Nacre.Surface', 'Nacre'), [ref]$r); $r }
 $jr = "$env:LOCALAPPDATA\Nacre\journal.txt"; $r = Calendrier '36-sans-avis'; $vide = $r.B - $r.T; Touches 0x1B; Start-Sleep 1
 Avis 'Premiere' 'Deuxieme'; $r = Calendrier '37-avis'; Voir 'les notifications arrivent' (($r.B - $r.T) -gt $vide + 100) "$vide puis $($r.B - $r.T)"

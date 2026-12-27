@@ -79,7 +79,7 @@ static LONG WINAPI Chute(EXCEPTION_POINTERS* e) { HMODULE m = nullptr; GetModule
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     SetUnhandledExceptionFilter(Chute); int n; LPWSTR* v = CommandLineToArgvW(GetCommandLineW(), &n); vector<wstring> a(v + 1, v + n); LocalFree(v); for (size_t i = 0; i < a.size();) if (a[i] == L"--essai") { g_essai = true; a.erase(a.begin() + i); } else if (a[i] == L"--ecran" && i + 1 < a.size()) { g_ecran = _wtoi(a[i + 1].c_str()); a.erase(a.begin() + i, a.begin() + i + 2); } else i++;
     wstring q = a.empty() ? L"" : a[0]; if (q == L"--garde") return Garde(); OleInitialize(nullptr); R.Lire(); if (q == L"--maj") return MajChercher(false); DessinDebut(); int o = OutilPrincipal(a); if (o >= 0) return o;
-    if (q == L"--applis") return HoteApplis();
+    if (q == L"--applis") return HoteApplis(); if (q == L"--fiche" && a.size() > 1) { int FicheMontrer(const wstring&); return FicheMontrer(a[1]); }
     if (q == L"--interface") return Interface(); if (q == L"--emojis") return FenetreEmojis(a.size() > 1 ? (HWND)_wcstoui64(a[1].c_str(), nullptr, 10) : nullptr); if (q == L"--habiller" && a.size() > 1) { HWND w = (HWND)_wcstoui64(a[1].c_str(), nullptr, 10); Habiller(w, a.size() < 3); return 0; }
     if (q == L"--demarre" && a.size() > 3) { bool DemarreMettre(bool, const wstring&, const wstring&, bool); return !DemarreMettre(true, a[1], a[3], a[2] == L"1"); }
     if (q == L"--photo-0.2" && a.size() > 2) { g_essai = true; Fil(); CreateDirectoryW(a[1].c_str(), nullptr); PhotoCurseurs(a[1]); PhotosPresse(a[1]); PhotosDialogue(a[1], a.size() > 3 ? a[3] : a[2]); PhotosFichiers(a[1], a[2]); PhotosReglages(a[1]); return 0; }

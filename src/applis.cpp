@@ -82,8 +82,8 @@ static Fiche Manifeste(const wstring& id) {
     wchar_t ch[1024]; UINT32 t = 1024; if (GetPackagePathByFullName(v[0], &t, ch)) return r; wstring x = Bas(Utf16(LireFichier(wstring(ch) + L"\\AppxManifest.xml"))); for (auto& z : x) if (z == L'\n' || z == L'\r' || z == L'\t') z = L' ';
     for (size_t p = 0; (p = x.find(L"<application ", p)) != wstring::npos;) {
         size_t f = x.find(L'>', p), g = x.find(L"</application>", p); if (f == wstring::npos) break; if (g == wstring::npos) g = f; wstring s = x.substr(p, f - p), d = x.substr(f, g - f); p = f; if (Attr(s, L"id") != app) continue;
-        r.bureau = s.find(L"windows.fulltrustapplication") != wstring::npos || s.find(L"packagedclassicapp") != wstring::npos || s.find(L"win32app") != wstring::npos; wstring exe = Attr(s, L"executable");
-        for (size_t q = 0; (q = d.find(L"\"windows.appexecutionalias\"", q)) != wstring::npos;) { size_t o = d.rfind(L'<', q), c = d.find(L'>', q), h = d.find(L"extension>", c); if (c == wstring::npos) break; wstring ex = Attr(d.substr(o, c - o), L"executable"), al = Attr(d.substr(c, h == wstring::npos ? h : h - c), L"alias"); q = c; if (!al.empty() && (ex.empty() || ex == exe)) { r.alias = al; break; } }
+        r.bureau = s.find(L"windows.fulltrustapplication") != wstring::npos || s.find(L"packagedclassicapp") != wstring::npos || s.find(L"win32app") != wstring::npos; wstring exe = Attr(s, L"executable"), autre; int nb = 0;   // à défaut d'alias pour ce programme précis, le seul de l'app (wt.exe pour Terminal)
+        for (size_t q = 0; (q = d.find(L"\"windows.appexecutionalias\"", q)) != wstring::npos;) { size_t o = d.rfind(L'<', q), c = d.find(L'>', q), h = d.find(L"extension>", c); if (c == wstring::npos) break; wstring ex = Attr(d.substr(o, c - o), L"executable"), al = Attr(d.substr(c, h == wstring::npos ? h : h - c), L"alias"); q = c; if (al.empty()) continue; if (ex.empty() || ex == exe) { r.alias = al; break; } autre = al; nb++; } if (r.alias.empty() && nb == 1) r.alias = autre;
         break;
     } return r;
 }
@@ -96,6 +96,7 @@ static bool ParAlias(const wstring& id, const wstring& alias, const wstring& arg
     wstring l = L"\"" + f + L"\"" + (args.empty() ? L"" : L" " + args); STARTUPINFOW s{ sizeof s }; PROCESS_INFORMATION p{}; if (!CreateProcessW(nullptr, l.data(), nullptr, nullptr, FALSE, 0, nullptr, Env(L"USERPROFILE").c_str(), &s, &p)) { Journal(L"alias refusé (%u) : %s", GetLastError(), alias.c_str()); return false; }
     AllowSetForegroundWindow(p.dwProcessId); CloseHandle(p.hThread); CloseHandle(p.hProcess); Journal(L"app %s : par son alias %s", id.c_str(), alias.c_str()); return true;
 }
+int FicheMontrer(const wstring& id) { Fiche m = Manifeste(id); Journal(L"fiche %s : %s, alias « %s »", id.c_str(), m.bureau ? L"bureau" : L"Store", m.alias.c_str()); return 0; }
 HRESULT LancerPaquet(const wstring& id, const wstring& args) {
     Fiche m = Manifeste(id); if (m.bureau && ParAlias(id, m.alias, args)) return S_OK;
     bool la = ApplisPretes(25000); HRESULT h = E_FAIL; for (int i = 0; i < 3 && FAILED(h); i++) { if (i) Sleep(700); h = Activer(id, args); Journal(L"app %s : 0x%08x%s", id.c_str(), h, la ? L"" : L" (sans coulisse)"); } return h;
