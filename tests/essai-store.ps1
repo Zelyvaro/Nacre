@@ -102,8 +102,9 @@ function Nouveau {
   $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $true
 }
 function Decoupe { $p = Get-Process SnippingTool -ErrorAction SilentlyContinue | Select-Object -First 1; if (-not $p) { return $false }; $null -ne [Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'Snipping Tool Overlay')) }
-Ouvrir 'Microsoft.ScreenSketch_8wekyb3d8bbwe!App'; Start-Sleep 6; Voir "le bouton Nouveau est là" (Nouveau); $la = Attendre { Decoupe } 5
-if (-not $la) { Touches 0x0D; Start-Sleep 2; $la = Attendre { Decoupe } 5 }; if (-not $la) { [void](Nouveau); $la = Attendre { Decoupe } 6 }      # la première fois, Windows demande son accord
+Ouvrir 'Microsoft.ScreenSketch_8wekyb3d8bbwe!App'; Start-Sleep 4; Voir "le bouton Nouveau est là" (Attendre { Nouveau } 30); $la = Attendre { Decoupe } 5
+# la première fois, Windows demande son accord, parfois tard
+foreach ($i in 1..4) { if (-not $la) { Touches 0x0D; $la = Attendre { Decoupe } 5 }; if (-not $la) { [void](Nouveau); $la = Attendre { Decoupe } 6 } }
 Voir "Nouveau ouvre la découpe" $la; Image 'decoupe'; Touches 0x1B; Start-Sleep 1; Get-Process SnippingTool -ErrorAction SilentlyContinue | Stop-Process -Force
 
 Copy-Item "$env:LOCALAPPDATA\Nacre\journal.txt" "$dos\journal.txt" -ErrorAction SilentlyContinue
