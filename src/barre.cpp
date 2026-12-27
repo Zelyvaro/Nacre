@@ -239,6 +239,7 @@ void Bord::Entre_() { if (JeuDevant(b->m.h)) { b->Etat(); return; } b->rangee = 
 
 void ApercuEtat(bool ouvert) { Barre::g_apercu = ouvert; }
 void BarresRefaire() {
+    ApercuFermer(true);                          // sinon il survit à la barre qui l'a ouvert et l'empêche de se ranger
     g_barres.clear();
     for (auto& m : Moniteurs()) {
         if (!m.principal && R.autres == L"aucune") {
