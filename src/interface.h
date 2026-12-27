@@ -108,6 +108,9 @@ extern wstring g_majPrete;                       // version téléchargée, prê
 void MajPoser();
 
 // ── Habillage de Windows : cadres des fenêtres, couleur d'accent, curseurs, dossiers ouverts par les autres apps ──
+int FenetreTaches(); int FenetreCalcul(); int FenetreImage(const wstring& f); int FenetreProjection(); int FenetreAvec(const wstring& f); int Arreter(const wstring& pids); bool EstImage(const wstring& f);
+void Identite(HWND h, const wchar_t* id);          // sous quelle app la fenêtre se range dans la barre
+void HabitsSuivre();                             // réglages d'habillage changés : les appliquer, un peu plus tard
 void HabillageDebut();
 void HabillageSuivre();                          // fenêtres apparues ou passées devant
 void HabillageRefaire();                         // thème changé

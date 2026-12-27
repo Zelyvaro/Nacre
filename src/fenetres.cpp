@@ -28,10 +28,11 @@ const App* AppParId(const wstring& id) { for (auto& a : g_apps) if (!_wcsicmp(a.
 void LancerApp(const wstring& id) {
     auto a = AppParId(id);
     if (id.rfind(L"fichier:", 0) == 0) Ouvrir(id.substr(8));
-    else Ouvrir(L"shell:AppsFolder\\" + (a ? a->id : id));
+    else if (id == L"Nacre.Taches") Outil(L"--taches"); else Ouvrir(L"shell:AppsFolder\\" + (a ? a->id : id));
 }
 
 // ── Relevé ──
+void Identite(HWND h, const wchar_t* id) { if (g_essai) return; ComPtr<IPropertyStore> ps; if (FAILED(SHGetPropertyStoreForWindow(h, IID_PPV_ARGS(&ps)))) return; PROPVARIANT v; v.vt = VT_LPWSTR; v.pwszVal = (PWSTR)id; ps->SetValue(PKEY_AppUserModel_ID, v); }
 static bool Voilee(HWND h) { DWORD c = 0; DwmGetWindowAttribute(h, DWMWA_CLOAKED, &c, sizeof c); return c != 0; }
 bool FenetreValable(HWND h) {
     if (!IsWindowVisible(h)) return false;
@@ -56,7 +57,7 @@ static wstring CleDe(HWND h) {
     }
     DWORD pid = 0; GetWindowThreadProcessId(h, &pid);
     wstring exe = Bas(CheminDuProcessus(pid)), cle;
-    if (!id.empty()) if (auto a = AppParId(id)) cle = L"app:" + a->id;
+    if (!id.empty()) if (auto a = AppParId(id)) cle = L"app:" + a->id; if (cle.empty() && (id.rfind(L"Nacre.", 0) == 0 || id.rfind(L"Microsoft.WindowsCalculator", 0) == 0)) cle = L"app:" + id;
     if (cle.empty()) {
         // même exe, sinon même nom : Discord s'ouvre par Update.exe, les jeux Steam et Epic par une adresse
         const App* mieux = nullptr; int note = 0;
@@ -109,7 +110,7 @@ vector<Groupe> Groupes(HMONITOR mon) {
         Groupe* g = nullptr; for (auto& x : r) { if (!_wcsicmp(x.cle.c_str(), w.cle.c_str())) g = &x; for (auto& k : x.membres) if (!_wcsicmp(k.c_str(), w.cle.c_str())) g = &x; }
         if (!g) {
             Groupe n; n.cle = n.source = w.cle; n.nom = w.titre;
-            if (w.cle.rfind(L"app:", 0) == 0) { n.id = w.cle.substr(4); if (auto a = AppParId(n.id)) n.nom = a->nom; }
+            if (w.cle.rfind(L"app:", 0) == 0) { n.id = w.cle.substr(4); if (n.id == L"Nacre.Images") n.nom = L"Images"; if (auto a = AppParId(n.id)) n.nom = a->nom; }
             else { n.nom = NomDe(w.cle); size_t p = n.nom.rfind(L'.'); if (p != wstring::npos) n.nom.resize(p); if (!n.nom.empty()) n.nom[0] = towupper(n.nom[0]); }
             r.push_back(n); g = &r.back();
         }

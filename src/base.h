@@ -83,6 +83,8 @@ struct Reglages {
     bool dispo = true;                // plans de fenêtres en haut de l'écran
     bool ile = true;                  // l'île, en haut de l'écran principal
     bool ileJeu = true;               // la garder par-dessus un jeu quand de la musique joue
+    bool police = true, sons = true, verrou = true, emblemes = true;   // habillage de tout le compte (habits.cpp)
+    bool outils = true;               // tâches, calculatrice et images de Nacre à la place de celles de Windows
     std::map<wstring, wstring> fonds; // fond propre à un écran (identité de l'écran, en minuscules)
     vector<wstring> epingles;
     void Lire();

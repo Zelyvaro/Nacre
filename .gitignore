@@ -2,3 +2,5 @@ obj/
 dist/
 CLAUDE.md
 *.tmp
+relais/.wrangler/
+relais/node_modules/

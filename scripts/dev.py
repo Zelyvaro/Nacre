@@ -19,6 +19,6 @@ if faire:
     print('\n'.join(l for l in r.stdout.decode('cp850', 'replace').splitlines() if ': ' in l))
     if r.returncode: sys.exit(1)
 subprocess.run([which('rc', path=env.get('Path') or env.get('PATH')), '/nologo', '/fo', 'obj/dev/nacre.res', 'res/nacre.rc'], env=env, check=True)
-libs = 'user32 gdi32 shell32 ole32 oleaut32 advapi32 d2d1 dwrite windowscodecs dwmapi shlwapi propsys iphlpapi winhttp bcrypt powrprof msimg32 normaliz runtimeobject uuid'.split()
+libs = 'user32 gdi32 shell32 ole32 oleaut32 advapi32 d2d1 dwrite windowscodecs dwmapi shlwapi propsys iphlpapi winhttp bcrypt powrprof msimg32 normaliz runtimeobject uuid version setupapi winmm'.split()
 r = subprocess.run([os.path.join(os.path.dirname(cl), 'link.exe'), '/nologo', '/SUBSYSTEM:WINDOWS', '/MANIFEST:NO', '/OUT:obj\\dev\\Nacre.exe', 'obj/dev/nacre.res'] + glob.glob('obj/dev/*.obj') + [l + '.lib' for l in libs], env=env, capture_output=True)
 print(r.stdout.decode('cp850', 'replace') or 'ok'); sys.exit(r.returncode)

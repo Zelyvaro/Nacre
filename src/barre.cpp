@@ -164,7 +164,7 @@ struct Barre : Surface {
     void MenuSysteme() {
         int y = m.r.bottom - (int)((Taille() + 14) * ech);
         MenuPetit(m.r.left + (int)(8 * ech), y, {
-            { "taches", L"Gestionnaire des tâches", [] { Ouvrir(L"taskmgr.exe"); } },
+            { "taches", L"Tâches", [] { Ouvrir(L"taskmgr.exe"); } },
             { "terminal", L"Terminal", [] { Ouvrir(L"wt.exe"); } },
             { "dossier", L"Fichiers", [] { Ouvrir(L"explorer.exe"); } },
             { "ecran", L"Paramètres de Windows", [] { Ouvrir(L"ms-settings:"); } },

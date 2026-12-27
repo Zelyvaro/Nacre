@@ -7,5 +7,5 @@ if not exist obj mkdir obj
 if not exist dist mkdir dist
 rc /nologo /fo obj\nacre.res res\nacre.rc || exit /b 1
 cl /nologo /MP /std:c++20 /utf-8 /EHsc /O1 /GL /Gy /MT /W3 /DUNICODE /D_UNICODE /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /Foobj\ src\*.cpp obj\nacre.res /Fe:dist\Nacre-Setup.exe /link /LTCG /OPT:REF /OPT:ICF /SUBSYSTEM:WINDOWS /DYNAMICBASE /NXCOMPAT /MANIFEST:NO ^
- user32.lib gdi32.lib shell32.lib ole32.lib oleaut32.lib advapi32.lib d2d1.lib dwrite.lib windowscodecs.lib dwmapi.lib shlwapi.lib propsys.lib iphlpapi.lib winhttp.lib bcrypt.lib powrprof.lib msimg32.lib normaliz.lib runtimeobject.lib uuid.lib || exit /b 1
+ user32.lib gdi32.lib shell32.lib ole32.lib oleaut32.lib advapi32.lib d2d1.lib dwrite.lib windowscodecs.lib dwmapi.lib shlwapi.lib propsys.lib iphlpapi.lib winhttp.lib bcrypt.lib powrprof.lib msimg32.lib normaliz.lib runtimeobject.lib uuid.lib version.lib setupapi.lib winmm.lib || exit /b 1
 echo compile

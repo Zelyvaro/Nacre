@@ -1,5 +1,6 @@
 // Les fenêtres de Nacre : installateur, mise à jour, retrait, réglages.
 #include "fenetre.h"
+#include "habits.h"
 #include <psapi.h>
 #include <shlobj.h>
 void EffacerNacre(bool); void PhotosReglages(const wstring&);
@@ -7,7 +8,7 @@ static int Boucle() { MSG m; while (GetMessageW(&m, nullptr, 0, 0)) { TranslateM
 
 // ── Installateur ──
 struct Installeur : Fenetre {
-    int mode = 0, page = 0; double t0 = Maintenant(), pageT = Maintenant(); float vis = 0; bool effacer = false, vivant = true; wstring etat = L"Préparation", erreur, jeu; ComPtr<ID2D1Bitmap> vitrine; bool bascule = false; std::atomic<float> but{ 0 };
+    int mode = 0, page = 0; double t0 = Maintenant(), pageT = Maintenant(); float vis = 0; bool effacer = false, vivant = true; wstring etat = L"Préparation", erreur, jeu; ComPtr<ID2D1Bitmap> vitrine; bool bascule = false, habiller = true, demande = false; std::atomic<float> but{ 0 };
     const wchar_t* Nom() override { return L"Installation de Nacre"; }
     void Aller(int p) { page = p; pageT = Maintenant(); for (auto i = anims.begin(); i != anims.end();) i = i->first < 9000 ? anims.erase(i) : std::next(i); Redessiner(); }
     void Preparer() { vector<uint32_t> px(760 * 900); FondNacre(T.clair ? L"perle" : L"abysse", 760, 900, px.data()); vitrine = BitmapDe(px.data(), 760, 900); if (mode == 2) page = 3; if (mode == 1) page = 1; }
@@ -24,6 +25,7 @@ struct Installeur : Fenetre {
             if (Env(L"NACRE_POSE").empty()) RegEcrire(HKEY_CURRENT_USER, CLE_NACRE, L"Version", NACRE_VERSION); pas(1, L"Terminé"); Sleep(450); PostMessageW(h, WM_APP + 32, 0, 0); CoUninitialize();
         }).detach();
     }
+    void Coeur_() { if (demande || !habiller || CoeurLa() || !Env(L"NACRE_POSE").empty()) return; demande = true; CoeurDemander(true, h); }   // refuser n'empêche rien
     static void Epingles() {                        // reprend les épingles de la barre de Windows
         if (!R.epingles.empty()) return; vector<vector<wstring>> c; for (auto& l : Couper(Utf16(LireFichier(Donnees() + L"\\catalogue.txt")), L'\n')) { auto x = Couper(l, L'\t'); if (x.size() > 2) c.push_back(x); } auto mettre = [&](const wstring& n) { for (auto& x : c) if (!_wcsicmp(x[0].c_str(), n.c_str())) { if (std::find(R.epingles.begin(), R.epingles.end(), x[1]) == R.epingles.end()) R.epingles.push_back(x[1]); return true; } return false; };
         wstring d = Env(L"APPDATA") + L"\\Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar"; WIN32_FIND_DATAW f; HANDLE h = FindFirstFileW((d + L"\\*.lnk").c_str(), &f); if (h != INVALID_HANDLE_VALUE) { do { wstring n = f.cFileName; n.resize(n.size() - 4); mettre(n); } while (FindNextFileW(h, &f) && R.epingles.size() < 12); FindClose(h); }
@@ -55,7 +57,8 @@ struct Installeur : Fenetre {
         } else if (page == 2) {
             float k = std::min(1.f, (float)(Maintenant() - pageT) / .5f), z = 1 + 2.2f * powf(k - 1, 3) + 1.2f * powf(k - 1, 2); g.Halo(x + 42, y + 42, 90, Fondu(T.acc[2], .35f)); g.Nacre({ x + 42 - 34 * z, y + 42 - 34 * z, x + 42 + 34 * z, y + 42 + 34 * z }, 34 * z); g.Icone("verif", x + 42, y + 43, 38 * z, T.surAccent, 2.6f); y += 118;
             Titre(g, x, y, w, L"TERMINÉ", L"Nacre est prêt", !jeu.empty() ? L"Un jeu est ouvert. Nacre prendra la place de Windows à ta prochaine ouverture de session." : L"Passe à Nacre tout de suite, sans fermer tes apps, ou à ta prochaine ouverture de session.");
-            if (jeu.empty()) { Bouton(g, 20, { x, p.bottom - 52 - 112, x + w, p.bottom - 52 - 62 }, bascule ? L"Un instant" : L"Passer à Nacre", [this] { if (bascule) return; bascule = true; Redessiner(); std::thread([this] { bool ok = BasculerVersNacre(); if (ok) PostMessageW(h, WM_CLOSE, 0, 0); else PostMessageW(h, WM_APP + 31, 0, (LPARAM) new wstring(L"Windows n'a pas laissé la place. Nacre s'ouvrira à la prochaine ouverture de session.")); }).detach(); }); Bouton(g, 21, { x, p.bottom - 52 - 50, x + w, p.bottom - 52 }, L"Plus tard", [this] { Cacher(); }, 1); } else Bouton(g, 21, { x, p.bottom - 52 - 50, x + w, p.bottom - 52 }, L"Fermer", [this] { Cacher(); });
+            if (mode == 0 && !CoeurLa()) { Rf r = Boite(x, p.bottom - 52 - 112 - 68, w, 54); g.Plein(r, 16, T.carte); g.Plein(r, 16, Fondu(T.plein, Sur(22))); g.Contour(r, 16, T.trait); g.Texte(L"Police et icônes dans tout Windows", Boite(x + 18, r.top, w - 90, 54), 14, 550, T.texte); Inter(g, 22, x + w - 64, r.top + 14, habiller, {}); Ajouter(22, r, [this] { habiller = !habiller; Redessiner(); }); }
+            if (jeu.empty()) { Bouton(g, 20, { x, p.bottom - 52 - 112, x + w, p.bottom - 52 - 62 }, bascule ? L"Un instant" : L"Passer à Nacre", [this] { if (bascule) return; bascule = true; Redessiner(); std::thread([this] { Coeur_(); bool ok = BasculerVersNacre(); if (ok) PostMessageW(h, WM_CLOSE, 0, 0); else PostMessageW(h, WM_APP + 31, 0, (LPARAM) new wstring(L"Windows n'a pas laissé la place. Nacre s'ouvrira à la prochaine ouverture de session.")); }).detach(); }); Bouton(g, 21, { x, p.bottom - 52 - 50, x + w, p.bottom - 52 }, L"Plus tard", [this] { Coeur_(); Cacher(); }, 1); } else Bouton(g, 21, { x, p.bottom - 52 - 50, x + w, p.bottom - 52 }, L"Fermer", [this] { Coeur_(); Cacher(); });
         } else if (page == 3) {
             Titre(g, x, y, w, L"DÉSINSTALLATION", L"Revenir à Windows ?", L"L'interface de Windows reprend sa place et Nacre est effacé."); y += 34; Rf r = Boite(x, y, w, 56); g.Plein(r, 16, T.carte); g.Plein(r, 16, Fondu(T.plein, Sur(30))); g.Contour(r, 16, T.trait); g.Texte(L"Effacer aussi mes réglages", Boite(x + 18, y, w - 90, 56), 14, 550, T.texte); Inter(g, 30, x + w - 64, y + 15, effacer, {}); Ajouter(30, r, [this] { effacer = !effacer; Redessiner(); });
             float c = (w - 14) / 2; Bouton(g, 31, { x, p.bottom - 102, x + c, p.bottom - 52 }, L"Garder Nacre", [this] { Cacher(); }, 1); Bouton(g, 32, { x + c + 14, p.bottom - 102, x + w, p.bottom - 52 }, L"Désinstaller", [this] { EffacerNacre(effacer); Cacher(); }, 2);

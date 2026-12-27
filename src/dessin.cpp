@@ -1,10 +1,11 @@
 #include "dessin.h"
+#include <dwrite_3.h>
 
 static ComPtr<ID2D1Factory> g_d2d;
 static ComPtr<ID2D1DCRenderTarget> g_rt;
 ComPtr<IDWriteFactory> g_dw;
 ComPtr<IWICImagingFactory> g_wic;
-static wstring g_police;
+static wstring g_police; static ComPtr<IDWriteFontCollection> g_famille;
 Theme T;
 static vector<Surface*> g_surfaces;
 
@@ -14,6 +15,18 @@ double Maintenant() {
     return (double)t.QuadPart / f.QuadPart;
 }
 
+// La police de Nacre vit dans l'exe : lue sur place, sans copie ni installation
+struct Tenue : IUnknown { ULONG __stdcall AddRef() override { return 2; } ULONG __stdcall Release() override { return 1; } HRESULT __stdcall QueryInterface(REFIID i, void** p) override { *p = i == __uuidof(IUnknown) ? this : nullptr; return *p ? S_OK : E_NOINTERFACE; } };
+// Toutes les graisses d'un seul fichier : Windows n'en voit qu'une si on ne les lui déclare pas, et épaissit lui-même le reste
+static bool Graisses(IDWriteFontSetBuilder1* b, IDWriteFontFile* d) {
+    ComPtr<IDWriteFactory6> f; if (FAILED(g_dw.As(&f))) return SUCCEEDED(b->AddFontFile(d));
+    for (int p = 300; p <= 800; p += 50) { DWRITE_FONT_AXIS_VALUE a{ DWRITE_FONT_AXIS_TAG_WEIGHT, (float)p }; ComPtr<IDWriteFontFaceReference1> r; wstring n = std::to_wstring(p), t = L"Nacre UI " + n; DWRITE_FONT_PROPERTY q[] = { { DWRITE_FONT_PROPERTY_ID_WEIGHT_STRETCH_STYLE_FAMILY_NAME, L"Nacre UI", L"en-us" }, { DWRITE_FONT_PROPERTY_ID_TYPOGRAPHIC_FAMILY_NAME, L"Nacre UI", L"en-us" }, { DWRITE_FONT_PROPERTY_ID_WEIGHT_STRETCH_STYLE_FACE_NAME, n.c_str(), L"en-us" }, { DWRITE_FONT_PROPERTY_ID_FULL_NAME, t.c_str(), L"en-us" }, { DWRITE_FONT_PROPERTY_ID_WEIGHT, n.c_str(), nullptr }, { DWRITE_FONT_PROPERTY_ID_STRETCH, L"5", nullptr }, { DWRITE_FONT_PROPERTY_ID_STYLE, L"0", nullptr } }; if (FAILED(f->CreateFontFaceReference(d, 0, DWRITE_FONT_SIMULATIONS_NONE, &a, 1, &r)) || FAILED(b->AddFontFaceReference(r.Get(), q, 7))) return false; } return true;
+}
+static void PoliceCharger() {
+    static Tenue moi; static ComPtr<IDWriteInMemoryFontFileLoader> l; HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(1), L"POLICE"); HGLOBAL m = r ? LoadResource(nullptr, r) : nullptr; ComPtr<IDWriteFactory5> f; ComPtr<IDWriteFontFile> d; ComPtr<IDWriteFontSetBuilder1> b; ComPtr<IDWriteFontSet> s; ComPtr<IDWriteFontCollection1> c;
+    if (m && SUCCEEDED(g_dw.As(&f)) && SUCCEEDED(f->CreateInMemoryFontFileLoader(&l)) && SUCCEEDED(f->RegisterFontFileLoader(l.Get())) && SUCCEEDED(l->CreateInMemoryFontFileReference(f.Get(), LockResource(m), SizeofResource(nullptr, r), &moi, &d)) && SUCCEEDED(f->CreateFontSetBuilder(&b)) && Graisses(b.Get(), d.Get()) && SUCCEEDED(b->CreateFontSet(&s)) && SUCCEEDED(f->CreateFontCollectionFromFontSet(s.Get(), &c))) { UINT32 i; BOOL ok = FALSE; c->FindFamilyName(L"Nacre UI", &i, &ok); if (ok) { g_famille = c; g_police = L"Nacre UI"; } }
+}
+
 void DessinDebut() {
     D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, g_d2d.GetAddressOf());
     DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), (IUnknown**)g_dw.GetAddressOf());
@@ -21,10 +34,9 @@ void DessinDebut() {
     // Type logiciel : le pilote graphique n'est jamais chargé (c'est lui qui pèse le plus lourd).
     auto p = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
     g_d2d->CreateDCRenderTarget(&p, &g_rt);
-    ComPtr<IDWriteFontCollection> col; UINT32 i; BOOL ok = FALSE;
-    g_dw->GetSystemFontCollection(&col);
-    if (col) col->FindFamilyName(L"Segoe UI Variable Display", &i, &ok);
-    g_police = ok ? L"Segoe UI Variable Display" : L"Segoe UI";
+    g_police = L"Segoe UI"; PoliceCharger();
+    // L'ajustement à la grille troue les arches des petites tailles (m, n) : il est coupé
+    ComPtr<IDWriteFactory3> f3; ComPtr<IDWriteRenderingParams3> rp; if (g_rt && SUCCEEDED(g_dw.As(&f3)) && SUCCEEDED(f3->CreateCustomRenderingParams(1.8f, .6f, .6f, 0, DWRITE_PIXEL_GEOMETRY_FLAT, DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC, DWRITE_GRID_FIT_MODE_DISABLED, &rp))) g_rt->SetTextRenderingParams(rp.Get());
     T.Charger();
 }
 
@@ -76,6 +88,7 @@ static const Trace TRACES[] = {
     { "cloche", "M6 9a6 6 0 0 1 12 0c0 6 2.500 7.500 2.500 7.500h-17S6 15 6 9z M10 20a2.200 2.200 0 0 0 4 0" },
     { "lecture", "M7 4.500v15l12-7.500z" }, { "pause", "M8 5v14 M16 5v14" },
     { "suivant", "M5 5v14l10-7z M19 5v14" }, { "precedent", "M19 5v14L9 12z M5 5v14" },
+    { "idee", "M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.600 10.800c.8.7 1.100 1.400 1.100 2.200h5c0-.8.3-1.500 1.100-2.200A6 6 0 0 0 12 3z" }, { "etoile", "M12 3l2.200 6.800L21 12l-6.800 2.200L12 21l-2.200-6.800L3 12l6.800-2.200z" }, { "outil", "M14.500 6.500a4.500 4.500 0 0 1 5.800-1.300l-3 3 .5 2 2 .5 3-3a4.500 4.500 0 0 1-6.300 5.300L8 21.500a2.100 2.100 0 0 1-3-3l8.500-8.500a4.500 4.500 0 0 1 1-3.500z" }, { "alerte", "M12 4l9 16H3z M12 10v4.500 M12 17.300v.01" }, { "envoi", "M21 3L10 14 M21 3l-7 18-4-7-7-4z" }, { "actualiser", "M19.500 12a7.500 7.500 0 1 1-2.200-5.300L20 9.300 M20 4.500v4.800h-4.800" }, { "bouclier", "M12 3l8 3v6c0 4.500-3.300 7.800-8 9-4.700-1.200-8-4.500-8-9V6z M9 12l2.200 2.200L15.500 10" }, { "tourner", "M4.500 12a7.500 7.500 0 1 0 2.200-5.300L4 9.300 M4 4.500v4.800h4.800" },
     { "lune", "M20 14A8.500 8.500 0 0 1 10 4a8.500 8.500 0 1 0 10 10z" },
     { "soleil", "M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z M12 2.500v2 M12 19.500v2 M2.500 12h2 M19.500 12h2 M5.300 5.300l1.400 1.400 M17.300 17.300l1.400 1.400 M5.300 18.700l1.400-1.400 M17.300 6.700l1.400-1.400" },
     { "cadenas", "M5 11h14v9H5z M8 11V8a4 4 0 0 1 8 0v3" },
@@ -201,7 +214,7 @@ void Toile::Panneau(Rf r, float ray) {
 static ComPtr<IDWriteTextLayout> Mise(const wstring& s, float w, float h, float t, int p, bool lignes) {
     static std::map<int, ComPtr<IDWriteTextFormat>> fs;
     auto& f = fs[(int)(t * 10) * 10 + p / 100];
-    if (!f) g_dw->CreateTextFormat(p ? g_police.c_str() : L"Segoe UI Emoji", nullptr, (DWRITE_FONT_WEIGHT)(p ? p : 400), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, t, L"fr-FR", &f);
+    if (!f) g_dw->CreateTextFormat(p ? g_police.c_str() : L"Segoe UI Emoji", p ? g_famille.Get() : nullptr, (DWRITE_FONT_WEIGHT)(p ? p : 400), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, t, L"fr-FR", &f);
     ComPtr<IDWriteTextLayout> l;
     g_dw->CreateTextLayout(s.c_str(), (UINT32)s.size(), f.Get(), std::max(0.f, w), std::max(0.f, h), &l);
     if (!l) return l;
@@ -239,6 +252,7 @@ void Toile::Icone(const char* nom, float cx, float cy, float t, Coul c, float ep
     rt->DrawGeometry(p.Get(), Pin(c), ep, st.Get());
     rt->SetTransform(m);
 }
+void Toile::Tourne(const char* nom, float cx, float cy, float t, Coul c, float ep, float an) { D2D1_MATRIX_3X2_F m; rt->GetTransform(&m); rt->SetTransform(D2D1::Matrix3x2F::Rotation(an, { cx, cy }) * m); Icone(nom, cx, cy, t, c, ep); rt->SetTransform(m); }
 void Toile::Image(ID2D1Bitmap* b, Rf r, float a) { if (b) rt->DrawBitmap(b, r, a, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR); }
 void Toile::Halo(float cx, float cy, float ray, Coul c) {
     ComPtr<ID2D1GradientStopCollection> sc; ComPtr<ID2D1RadialGradientBrush> b;
@@ -308,7 +322,7 @@ const char* EmblemeDossier(const wstring& c);
 static ID2D1Bitmap* IconePetite(const wstring& s, float cible);
 bool Toile::App(const wstring& s, Rf r, float a) {
     float w = r.right - r.left, u = w / 48; auto tuile = [&](const char* i) { Rf q{ r.left + 3 * u, r.top + 3 * u, r.right - 3 * u, r.bottom - 3 * u }; Nacre(q, 11 * u, a); Icone(i, (r.left + r.right) / 2, (r.top + r.bottom) / 2, 25 * u, Fondu(T.surAccent, a), 1.9f); };
-    if (!_wcsicmp(s.c_str(), L"app:Microsoft.Windows.Explorer")) { Dossier(r, nullptr, a); return true; } if (s.rfind(L"app:windows.immersivecontrolpanel", 0) == 0) { tuile("reglages"); return true; } if (s.rfind(L"::{645FF040", 0) == 0) { tuile("corbeille"); return true; }
+    if (!_wcsicmp(s.c_str(), L"app:Microsoft.Windows.Explorer")) { Dossier(r, nullptr, a); return true; } if (s.rfind(L"app:windows.immersivecontrolpanel", 0) == 0) { tuile("reglages"); return true; } if (s.rfind(L"::{645FF040", 0) == 0) { tuile("corbeille"); return true; } if (s.rfind(L"app:Nacre.Taches", 0) == 0) { tuile("taches"); return true; } if (s.rfind(L"app:Nacre.Images", 0) == 0) { tuile("image"); return true; } if (R.outils && s.rfind(L"app:Microsoft.WindowsCalculator", 0) == 0) { tuile("calcul"); return true; }
     if (s.size() > 3 && s[1] == L':') {           // dossiers et documents : dessinés ; programmes, raccourcis et images : leur vraie icône
         static std::unordered_map<wstring, int> vu; auto i = vu.find(s); if (i == vu.end()) { DWORD t = GetFileAttributesW(s.c_str()); size_t p = s.rfind(L'.'); wstring e = p == wstring::npos || s.find(L'\\', p) != wstring::npos ? L"" : Bas(s.substr(p + 1)); int k = t != INVALID_FILE_ATTRIBUTES && (t & FILE_ATTRIBUTE_DIRECTORY) ? 1 : 0; if (!k) { k = 2; for (auto x : { L"exe", L"lnk", L"url", L"ico", L"msi", L"scr", L"appref-ms" }) if (e == x) k = 3; } i = vu.emplace(s, k).first; }
         if (i->second == 1) { Dossier(r, EmblemeDossier(s), a); return true; } if (i->second == 2) { size_t p = s.rfind(L'.'); Feuille(r, p == wstring::npos ? L"" : Bas(s.substr(p + 1)), a); return true; }
@@ -637,4 +651,31 @@ void Champ::Peindre(Toile& g, Rf q, float taille, int poids, bool actif, const w
     g.Decouper(q); if (t.empty()) g.Texte(indice, q, taille, poids, T.doux);
     if (actif && a != b) { float d = g.Largeur(v.substr(0, std::min(a, b)), taille, poids), f = g.Largeur(v.substr(0, std::max(a, b)), taille, poids); g.Plein({ q.left + d - dx, cy - ht, q.left + f - dx, cy + ht }, 4, Fondu(T.acc[1], .4f)); }
     g.Texte(v, { q.left - dx, q.top, q.left - dx + std::max(w + dx, g.Largeur(v, taille, poids) + 4), q.bottom }, taille, poids, T.texte); if (actif) g.Nacre({ q.left + c - dx, cy - ht, q.left + c - dx + 1.8f, cy + ht }, 1); g.FinDecouper();
+}
+
+// ── Texte sur plusieurs lignes ──
+static ComPtr<IDWriteTextLayout> MisePave(const Pave& p) { auto l = Mise(p.t, p.r.right - p.r.left, 99999, p.ta, p.po, true); return l; }
+void Pave::Oter() { int d = std::min(a, b), f = std::max(a, b); t.erase(d, f - d); a = b = d; }
+void Pave::Ecrire(const wstring& s) { if (a != b) Oter(); wstring c = s.substr(0, std::max(0, maxi - (int)t.size())); t.insert(b, c); a = b = b + (int)c.size(); }
+bool Pave::Car(wchar_t c) { if (c == L'\r') c = L'\n'; if ((c < 32 && c != L'\n') || c == 127) return false; Ecrire(wstring(1, c)); return true; }
+int Pave::Vers(float x, float y) { auto l = MisePave(*this); BOOL fin = FALSE, dans = FALSE; DWRITE_HIT_TEST_METRICS m{}; if (l) l->HitTestPoint(x, y, &fin, &dans, &m); return std::clamp((int)m.textPosition + (fin ? (int)m.length : 0), 0, (int)t.size()); }
+void Pave::Souris(float x, float y, bool et) { b = Vers(x - r.left, y - r.top + dy); if (!et) a = b; }
+bool Pave::Touche(UINT k) {
+    bool maj = GetKeyState(VK_SHIFT) < 0, ctrl = GetKeyState(VK_CONTROL) < 0; int n = (int)t.size(); auto aller = [&](int p) { b = std::clamp(p, 0, n); if (!maj) a = b; return true; };
+    auto mot = [&](int s) { int p = b; do p += s; while (p > 0 && p < n && !(iswspace(t[p - 1]) && !iswspace(t[p]))); return p; };
+    auto ligne = [&](int s) { auto l = MisePave(*this); float x = 0, y = 0; DWRITE_HIT_TEST_METRICS m{}; if (l) l->HitTestTextPosition(b, FALSE, &x, &y, &m); if (s < 0 && y < 2) return aller(0); return aller(Vers(x, y + m.height * (s > 0 ? 1.5f : -.5f))); };
+    auto bord = [&](bool fin) { if (ctrl) return aller(fin ? n : 0); auto l = MisePave(*this); float x = 0, y = 0; DWRITE_HIT_TEST_METRICS m{}; if (l) l->HitTestTextPosition(b, FALSE, &x, &y, &m); return aller(Vers(fin ? 99999.f : 0, y + m.height / 2)); };
+    switch (k) {
+    case VK_LEFT: return a != b && !maj ? (b = a = std::min(a, b), true) : aller(ctrl ? mot(-1) : b - 1); case VK_RIGHT: return a != b && !maj ? (b = a = std::max(a, b), true) : aller(ctrl ? mot(1) : b + 1);
+    case VK_UP: return ligne(-1); case VK_DOWN: return ligne(1); case VK_HOME: return bord(false); case VK_END: return bord(true);
+    case VK_BACK: if (a == b) a = std::clamp(ctrl ? mot(-1) : b - 1, 0, n); Oter(); return true; case VK_DELETE: if (a == b) a = std::clamp(ctrl ? mot(1) : b + 1, 0, n); Oter(); return true; }
+    if (!ctrl || GetKeyState(VK_MENU) < 0) return false; if (k == 'A') { a = 0; b = n; return true; } if ((k == 'C' || k == 'X') && a != b) { CopierTexte(t.substr(std::min(a, b), abs(a - b))); if (k == 'X') Oter(); return true; }
+    if (k == 'V') { wstring c = TexteCopie(), d; for (auto x : c) if (x >= 32 || x == L'\n') d += x; else if (x == L'\t') d += L' '; Ecrire(d); return true; } return false;
+}
+void Pave::Molette(float d) { dy = std::clamp(dy - d * 60, 0.f, std::max(0.f, haut - (r.bottom - r.top))); }
+void Pave::Peindre(Toile& g, Rf q, float taille, int poids, bool actif, const wstring& indice) {
+    bool neuf = b != vu || t.size() != lon; vu = b; lon = t.size(); r = q; ta = taille; po = poids; a = std::clamp(a, 0, (int)t.size()); b = std::clamp(b, 0, (int)t.size()); g.Decouper(q); auto l = MisePave(*this); if (!l) { g.FinDecouper(); return; } DWRITE_TEXT_METRICS tm{}; l->GetMetrics(&tm); haut = tm.height; float x = 0, y = 0, h = q.bottom - q.top; DWRITE_HIT_TEST_METRICS m{}; l->HitTestTextPosition(b, FALSE, &x, &y, &m);
+    if (neuf) { if (y - dy + m.height > h) dy = y + m.height - h; if (y < dy) dy = y; } dy = std::clamp(dy, 0.f, std::max(0.f, haut - h)); if (t.empty()) g.Texte(indice, q, taille, poids, T.doux, Gauche, true);
+    if (actif && a != b) { UINT32 n = 0; int d = std::min(a, b), f = std::max(a, b); l->HitTestTextRange(d, f - d, 0, 0, nullptr, 0, &n); vector<DWRITE_HIT_TEST_METRICS> v(n); if (n && SUCCEEDED(l->HitTestTextRange(d, f - d, 0, 0, v.data(), n, &n))) for (auto& z : v) g.Plein(Boite(q.left + z.left, q.top + z.top - dy, std::max(4.f, z.width), z.height), 3, Fondu(T.acc[1], .4f)); }
+    g.rt->DrawTextLayout({ q.left, q.top - dy }, l.Get(), Pin(T.texte), (D2D1_DRAW_TEXT_OPTIONS)4); if (actif) g.Nacre(Boite(q.left + x, q.top + y - dy + 1, 1.8f, m.height - 2), 1); g.FinDecouper();
 }

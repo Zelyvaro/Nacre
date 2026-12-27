@@ -78,10 +78,10 @@ void ExplorateurQuitter(HANDLE p, DWORD pid) {
     for (HWND h = nullptr; (h = FindWindowExW(nullptr, h, L"Shell_TrayWnd", nullptr));) { DWORD q; GetWindowThreadProcessId(h, &q); if (q == pid) { PostMessageW(h, WM_USER + 436, 0, 0); break; } }
     if (WaitForSingleObject(p, 5000) != WAIT_OBJECT_0) { TerminateProcess(p, 0); WaitForSingleObject(p, 2000); } Processus({ L"StartMenuExperienceHost.exe", L"SearchHost.exe", L"ShellExperienceHost.exe", L"Widgets.exe", L"WidgetBoard.exe" }, Finir);
 }
-void HabillageRendre();
+void HabillageRendre(); int HabitsRendre(); bool CoeurLa(); bool CoeurDemander(bool, HWND);
 void BasculerVersWindows() {
     // Lancé alors que Nacre est inscrit comme shell, explorer.exe n'ouvrirait qu'un dossier : on retire d'abord l'inscription.
-    bool remettre = false; wstring av; if (EstShell()) { av = RegLire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); remettre = true; RegEffacer(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); } ArreterInterface(SORTIE_WINDOWS); ApplisFin(); HabillageRendre(); LibererRaccourcis(); DemarragesFaits(); Sleep(300);
+    bool remettre = false; wstring av; if (EstShell()) { av = RegLire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); remettre = true; RegEffacer(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); } ArreterInterface(SORTIE_WINDOWS); ApplisFin(); HabillageRendre(); HabitsRendre(); LibererRaccourcis(); DemarragesFaits(); Sleep(300);
     wchar_t w[MAX_PATH]; GetWindowsDirectoryW(w, MAX_PATH); wstring l = wstring(w) + L"\\explorer.exe"; STARTUPINFOW s{ sizeof s }; PROCESS_INFORMATION p{}; if (CreateProcessW(l.c_str(), nullptr, nullptr, nullptr, FALSE, CREATE_BREAKAWAY_FROM_JOB, nullptr, nullptr, &s, &p) || CreateProcessW(l.c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s, &p)) { CloseHandle(p.hThread); CloseHandle(p.hProcess); }
     for (int i = 0; i < 100 && !FindWindowW(L"Shell_TrayWnd", nullptr); i++) Sleep(100); Sleep(1500); if (remettre) RegEcrire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell", av);
     // Parure a été fermé à la bascule : l'explorateur ne relance rien en cours de session, on le fait pour lui
@@ -89,7 +89,7 @@ void BasculerVersWindows() {
     if (!pa.empty() && !la) { STARTUPINFOW s2{ sizeof s2 }; PROCESS_INFORMATION p2{}; if (CreateProcessW(nullptr, pa.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s2, &p2)) { CloseHandle(p2.hThread); CloseHandle(p2.hProcess); } }
 }
 void EffacerNacre(bool donnees) {
-    PoserShell(false); if (EnMarche()) BasculerVersWindows(); HabillageRendre(); PoserShell(false); Processus({ L"Nacre.exe" }, [](DWORD p) { if (p != GetCurrentProcessId() && Bas(CheminDuProcessus(p)) == Bas(Cible())) Finir(p); }); DeleteFileW(MenuDem().c_str()); RegDeleteTreeW(HKEY_CURRENT_USER, CLE_RETRAIT); RegDeleteTreeW(HKEY_CURRENT_USER, CLE_NACRE);
+    PoserShell(false); if (EnMarche()) BasculerVersWindows(); HabillageRendre(); HabitsRendre(); if (CoeurLa()) CoeurDemander(false, nullptr); PoserShell(false); Processus({ L"Nacre.exe" }, [](DWORD p) { if (p != GetCurrentProcessId() && Bas(CheminDuProcessus(p)) == Bas(Cible())) Finir(p); }); DeleteFileW(MenuDem().c_str()); RegDeleteTreeW(HKEY_CURRENT_USER, CLE_RETRAIT); RegDeleteTreeW(HKEY_CURRENT_USER, CLE_NACRE);
     // l'exe en cours ne peut pas s'effacer lui-même : cmd le fait juste après
     wstring c = L"cmd.exe /d /c ping -n 4 127.0.0.1 >nul & rd /s /q \"" + DossierPose() + L"\""; if (donnees) c += L" & rd /s /q \"" + Donnees() + L"\""; wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); STARTUPINFOW s{ sizeof s }; PROCESS_INFORMATION p{}; if (CreateProcessW(nullptr, c.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, t, &s, &p)) { CloseHandle(p.hThread); CloseHandle(p.hProcess); }
 }
@@ -108,4 +108,10 @@ int MajChercher(bool) {
     wstring v = Utf16(Champ(j, "tag_name", 0)); if (v.size() < 2 || v[0] != L'v') return 2; v.erase(0, 1); int a[3]{}, b[3]{}; swscanf_s(v.c_str(), L"%d.%d.%d", a, a + 1, a + 2); swscanf_s(NACRE_VERSION, L"%d.%d.%d", b, b + 1, b + 2); if (std::lexicographical_compare(b, b + 3, a, a + 3) == false) { DeleteFileW((dos + L"\\prete.txt").c_str()); return 1; }
     wstring f = dos + L"\\Nacre-Setup.exe"; size_t p = j.find("\"Nacre-Setup.exe\""); if (p == std::string::npos) return 2; std::string e = Champ(j, "digest", p), u = Champ(j, "browser_download_url", p); if (e.size() != 71 || e.compare(0, 7, "sha256:") || u.compare(0, 53, "https://github.com/Zelyvaro/Nacre/releases/download/v")) return 2; e.erase(0, 7);
     if (Sha(LireFichier(f)) != e) { if (!Telecharger(Utf16(u), d, 64 << 20) || Sha(d) != e) { Journal(L"mise à jour %s : téléchargement refusé (empreinte)", v.c_str()); return 2; } if (!EcrireFichier(f, d)) return 2; } EcrireFichier(dos + L"\\prete.txt", Utf8(v)); Journal(L"mise à jour %s prête", v.c_str()); return 0;
+}
+// ── Suggestions : 0 envoyée, 1 pas de réseau, 2 trop d'envois, 3 refusée. Rien d'autre ne part que ce qui est écrit et la version. ──
+int IdeeEnvoyer(const wstring& genre, const wstring& texte, const wstring& nom) {
+    if (g_essai && Env(L"NACRE_IDEE").empty()) return 3; auto js = [](const wstring& s) { std::string o = "\""; for (char c : Utf8(s)) { if (c == '"' || c == '\\') { o += '\\'; o += c; } else if (c == '\n') o += "\\n"; else if ((BYTE)c >= 32) o += c; else o += ' '; } return o + "\""; };
+    std::string d = "{\"genre\":" + js(genre) + ",\"texte\":" + js(texte) + ",\"nom\":" + js(nom) + ",\"version\":" + js(NACRE_VERSION) + "}"; HINTERNET s = WinHttpOpen(L"Nacre", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0); WinHttpSetTimeouts(s, 8000, 8000, 12000, 15000); HINTERNET c = WinHttpConnect(s, L"nacre-relais.fortdex-relay.workers.dev", 443, 0), r = WinHttpOpenRequest(c, L"POST", L"/idee", nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE);
+    DWORD st = 0, n = sizeof st; if (r && WinHttpSendRequest(r, L"Content-Type: application/json; charset=utf-8", (DWORD)-1, d.data(), (DWORD)d.size(), (DWORD)d.size(), 0) && WinHttpReceiveResponse(r, nullptr)) WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &st, &n, nullptr); WinHttpCloseHandle(r); WinHttpCloseHandle(c); WinHttpCloseHandle(s); if (st != 200) Journal(L"suggestion : %u", st); return st == 200 ? 0 : !st ? 1 : st == 429 ? 2 : 3;
 }

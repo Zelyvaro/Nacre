@@ -33,6 +33,7 @@ struct Toile {
     float Largeur(const wstring& s, float taille, int poids);
     float Hauteur(const wstring& s, float taille, int poids, float largeur);
     void Icone(const char* nom, float cx, float cy, float taille, Coul c, float ep = 1.75f);
+    void Tourne(const char* nom, float cx, float cy, float taille, Coul c, float ep, float angle);
     void Image(ID2D1Bitmap* b, Rf r, float a = 1);
     void Symbole(float cx, float cy, float taille, float a = 1, float t = 0);  // le logo
     void Dossier(Rf r, const char* embleme = nullptr, float a = 1);   // icône de dossier Nacre
@@ -117,6 +118,14 @@ struct Champ {
     void Souris(float x, bool etendre);
 private:
     float ta = 14; int po = 500; wstring Vu() const { return cache ? wstring(t.size(), L'•') : t; } void Oter();
+};
+// Texte sur plusieurs lignes, qui défile dans son cadre.
+struct Pave {
+    wstring t; int a = 0, b = 0, maxi = 1500; float dy = 0, haut = 0, ta = 14; int po = 500; Rf r{};
+    bool Touche(UINT k); bool Car(wchar_t c); void Ecrire(const wstring& s); void Molette(float d);
+    void Peindre(Toile& g, Rf r, float taille, int poids, bool actif, const wstring& indice = L""); void Souris(float x, float y, bool etendre);
+private:
+    int vu = -1; size_t lon = 0; void Oter(); int Vers(float x, float y);
 };
 void CopierTexte(const wstring& s);
 wstring TexteCopie();

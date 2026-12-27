@@ -1,31 +1,7 @@
 // Le menu : recherche, apps épinglées, toutes les apps, calcul et commandes.
 #include "pochettes.h"
 #include "ile.h"
-
-// ── Calculatrice de la recherche ──
-struct Calcul {
-    const wchar_t* p; bool ok = true;
-    void sp() { while (*p == L' ') p++; }
-    double fact() {
-        sp();
-        if (*p == L'(') { p++; double v = som(); sp(); if (*p == L')') p++; else ok = false; return v; }
-        if (*p == L'-') { p++; return -fact(); }
-        wstring n; while (iswdigit(*p) || *p == L'.' || *p == L',') { n += *p == L',' ? L'.' : *p; p++; }
-        if (n.empty()) { ok = false; return 0; }
-        double v = _wtof(n.c_str()); sp(); if (*p == L'%') { p++; v /= 100; }
-        return v;
-    }
-    double puis() { double v = fact(); sp(); if (*p == L'^') { p++; v = pow(v, puis()); } return v; }
-    double prod() { double v = puis(); for (;;) { sp(); if (*p == L'*' || *p == L'x' || *p == L'×') { p++; v *= puis(); } else if (*p == L'/' || *p == L':') { p++; double d = puis(); if (d == 0) ok = false; else v /= d; } else return v; } }
-    double som() { double v = prod(); for (;;) { sp(); if (*p == L'+') { p++; v += prod(); } else if (*p == L'-') { p++; v -= prod(); } else return v; } }
-};
-static bool Calculer(const wstring& s, wstring& r) {
-    if (s.find_first_of(L"+-*/x×:^%") == wstring::npos || s.find_first_of(L"0123456789") == wstring::npos) return false;
-    Calcul c{ s.c_str() }; double v = c.som(); c.sp();
-    if (!c.ok || *c.p) return false;
-    r = Format(L"%.10g", v); for (auto& x : r) if (x == L'.') x = L',';
-    return true;
-}
+#include "calcul.h"
 
 struct Resultat { const char* icone; wstring source, nom, note; Fn action, droit; };
 
@@ -79,8 +55,9 @@ struct Menu : Surface {
         for (size_t i = 0; i < t.size() && i < 7; i++) { wstring id = t[i].second->id; res.push_back({ nullptr, t[i].second->Source(), t[i].second->nom, L"", [id] { LancerApp(id); }, [this, id] { MenuDe(id); } }); }
         static const struct { const wchar_t *mots, *nom; const char* ic; int a; } sys[] = {
             { L"arreter eteindre", L"Arrêter le PC", "alim", 4 }, { L"redemarrer", L"Redémarrer", "redemarrer", 3 },
-            { L"veille", L"Mettre en veille", "lune", 1 }, { L"verrouiller", L"Verrouiller", "cadenas", 0 }, { L"deconnecter", L"Fermer la session", "sortie", 2 } };
-        for (auto& s : sys) if (q.size() > 2) for (auto& w : Couper(s.mots, L' ')) if (w.find(q) == 0) { int a = s.a; res.push_back({ s.ic, L"", s.nom, L"", [a] { Alim(a); } }); }
+            { L"veille", L"Mettre en veille", "lune", 1 }, { L"verrouiller", L"Verrouiller", "cadenas", 0 }, { L"deconnecter", L"Fermer la session", "sortie", 2 },
+            { L"taches gestionnaire processus", L"Tâches", "taches", 10 }, { L"calculatrice", L"Calculatrice", "calcul", 11 }, { L"projeter ecran", L"Projeter", "ecran", 12 }, { L"suggestion suggerer idee", L"Suggérer une idée", "idee", 13 } };
+        for (auto& s : sys) if (q.size() > 2) for (auto& w : Couper(s.mots, L' ')) if (w.find(q) == 0) { int a = s.a; res.push_back({ s.ic, L"", s.nom, L"", [a] { static const wchar_t* o[] = { L"--taches", L"--calcul", L"--projeter", L"--reglages suggestions" }; if (a < 10) Alim(a); else Outil(o[a - 10]); } }); }
         if (texte.find(L'\\') != wstring::npos && Existe(texte)) { wstring f = texte; res.insert(res.begin(), { "dossier", L"", f, L"Ouvrir", [f] { Ouvrir(f); } }); }
         wstring w = texte; res.push_back({ "web", L"", w, L"Chercher sur le web", [w] {
             std::string u; char b[4]; for (unsigned char ch : Utf8(w)) if (isalnum(ch)) u += ch; else { sprintf_s(b, "%%%02X", ch); u += b; }

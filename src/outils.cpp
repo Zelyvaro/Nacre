@@ -1,4 +1,6 @@
 // Tâches courtes, chacune dans son propre processus : le shell de Windows et ses extensions ne restent jamais en mémoire.
+#include "habits.h"
+#include "fonds.h"
 #include "applis.h"
 #include "pochettes.h"
 #include "interface.h"
@@ -159,6 +161,7 @@ static int Menu(const vector<wstring>& v, int x, int y, HWND retour, const wstri
     if (c == 0x7110) return Montrer_(Emplacement(v[0])); if (c == 0x7111) return Raccourci(v[0]); if (c == 0x7112) { Dire((suite == L"m1" ? L"detacher\t" : L"epingler\t") + IdDe(v[0])); return 0; } if (c == 0x7113) { Dire(L"sortir\t" + suite.substr(2) + L"\t" + v[0]); return 0; }
     if (c > 0 && c < 0x7000 && (c == defaut || !_wcsicmp(vb, L"open"))) c = retour ? 0x7121 : 0x7120; if (c > 0x7120 && c < 0x7130) { AllowSetForegroundWindow(ASFW_ANY); PostMessageW(retour, WM_APP + 53, c - 0x7120, 0); return 0; }
     if (c == 0x7120) { for (auto& f : v) if (v.size() > 1) Ouvrir(f); if (v.size() == 1) return Ouvre(v[0], L""); return 0; } if (!_wcsicmp(vb, L"uninstall")) return Ouvre(L"ms-settings:appsfeatures", L"");
+    if (!_wcsicmp(vb, L"openas") && v.size() == 1) return FenetreAvec(v[0]);
     if (c == 0x7101) { if (HWND b = FindWindowW(L"Nacre.Bureau", g_essai ? L"essai" : L"Nacre")) PostMessageW(b, WM_APP + 6, 0, 0); return 0; }
     if ((c == 0x7100 || !_wcsicmp(vb, L"rename")) && suite.rfind(L"d:", 0) == 0) { Dire(L"renommer\t" + suite.substr(2) + L"\t" + v[0]); }
     else if (c == 0x7100 || !_wcsicmp(vb, L"rename")) { HWND b = retour ? retour : FindWindowW(L"Nacre.Bureau", g_essai ? L"essai" : L"Nacre"); if (b) { AllowSetForegroundWindow(ASFW_ANY); PostMessageW(b, WM_APP + 5, 0, 0); } }
@@ -210,6 +213,8 @@ static wstring SansGuillemets(wstring s) { while (!s.empty() && (s.front() == L'
 static bool ChezNous(const wstring& cible, const wstring& args, int& r) {
     wstring c = SansGuillemets(cible), b = Bas(c), n = Bas(NomDe(c)); bool nacre = g_essai || FindWindowW(L"Nacre.Noyau", L"Nacre");
     if (nacre && b.rfind(L"ms-settings:", 0) == 0) { r = FenetreReglages(c.substr(12)); return true; } if (nacre && b.find(L"windows.immersivecontrolpanel") != wstring::npos) { r = FenetreReglages(L""); return true; }
+    if (nacre && R.outils) { if (n == L"taskmgr.exe" || n == L"taskmgr") { r = FenetreTaches(); return true; } if (n == L"calc.exe" || n == L"calc" || b.rfind(L"calculator:", 0) == 0 || b.rfind(L"shell:appsfolder\\microsoft.windowscalculator", 0) == 0) { r = FenetreCalcul(); return true; } }
+    if (nacre && n == L"displayswitch.exe") { r = FenetreProjection(); return true; }
     if (!R.fichiers || !nacre) return false; auto va = [&](const wstring& d, const wstring& s = L"") { Fil(); r = FenetreFichiers(d, s); return true; };
     if (n == L"explorer.exe" || n == L"explorer") { wstring a = SansGuillemets(args), k = Bas(a); if (a.empty()) return va(L"pc"); size_t p = k.find(L"/select,"); if (p != wstring::npos) { wstring f = SansGuillemets(a.substr(p + 8)); return Existe(f) ? va(DossierDe(f), f) : false; } for (auto o : { L"/e,", L"/root,", L"/n," }) if (k.rfind(o, 0) == 0) a = SansGuillemets(a.substr(wcslen(o))); int x; if (a.empty()) return va(L"pc"); return ChezNous(a, L"", x) ? (r = x, true) : false; }
     if (b.find(L"microsoft.windows.explorer") != wstring::npos || b == L"shell:mycomputerfolder" || b.find(L"::{20d04fe0") != wstring::npos) return va(L"pc"); if (b == L"shell:recyclebinfolder" || b.find(L"::{645ff040") != wstring::npos) return va(L"corbeille");
@@ -217,14 +222,16 @@ static bool ChezNous(const wstring& cible, const wstring& args, int& r) {
     if (b.rfind(L"file:///", 0) == 0) { wchar_t p[2048]; DWORD t = 2048; if (SUCCEEDED(PathCreateFromUrlW(c.c_str(), p, &t, 0))) c = p; }
     if (c.size() > 1 && (c[1] == L':' || c.rfind(L"\\\\", 0) == 0) && (GetFileAttributesW(c.c_str()) & (FILE_ATTRIBUTE_DIRECTORY | 0x80000000)) == FILE_ATTRIBUTE_DIRECTORY) return va(c); return false;
 }
+// Les photos reviennent à Nacre quand personne d'autre que Windows ne les réclame
+static bool ImageAnous(const wstring& id, const wstring& f) { wstring i = Bas(id); if (EstPaquet(id)) return i.find(L"microsoft.windows.photos") == 0 || i.find(L"microsoft.paint") == 0; size_t p = f.rfind(L'.'); wchar_t e[MAX_PATH] = L""; DWORD n = MAX_PATH; if (FAILED(AssocQueryStringW(ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_EXECUTABLE, f.c_str() + p, nullptr, e, &n)) || !e[0]) return true; wstring q = Bas(NomDe(e)); return q == L"mspaint.exe" || q == L"rundll32.exe" || q == L"photoviewer.dll" || q == L"openwith.exe" || q == L"iexplore.exe"; }
 static int Ouvre(const wstring& cible, const wstring& args, const wchar_t* verbe) {
     int r = 0; if (!verbe && ChezNous(cible, args, r)) return r; wstring a = args, c = cible;
     if (wstring i = c.rfind(L"shell:AppsFolder\\", 0) == 0 ? c.substr(17) : L""; !verbe && EstPaquet(i)) { if (SUCCEEDED(LancerPaquet(i, a))) return 0; Fil(); auto p = AppParId(i); if (Question(nullptr, "appli", (p ? p->nom : i.substr(0, i.find(L'_'))) + L" ne s'ouvre pas", L"", { L"Réessayer", L"Fermer" }) == 0) return Ouvre(cible, args); return 1; }
     if (Bas(c).rfind(L"http", 0) != 0 && c.find(L':') != wstring::npos && c.find(L':') > 1 && c.find(L'\\') == wstring::npos) ApplisPretes(12000);   // ms-windows-store:, spotify: et les autres : Windows peut choisir une app du Store
     if (!verbe && a.empty() && c.size() > 4 && Bas(c.substr(c.size() - 4)) == L".lnk") if (wstring i = AppDuRaccourci(c); EstPaquet(i)) return Ouvre(L"shell:AppsFolder\\" + i, L"");
-    wstring f = c; if (!verbe && a.empty() && Existe(c)) if (wstring i = AppDuFichier(f); EstPaquet(i) && SUCCEEDED(LancerPaquet(i, L"", f))) return 0;      // une vidéo peut s'ouvrir avec une app du Store
+    wstring f = c; if (!verbe && a.empty() && Existe(c)) { wstring i = AppDuFichier(f); if (R.outils && EstImage(f) && ImageAnous(i, f)) if (int z = FenetreImage(f); z != -2) return z; if (EstPaquet(i) && SUCCEEDED(LancerPaquet(i, L"", f))) return 0; }      // une vidéo peut s'ouvrir avec une app du Store
     SHELLEXECUTEINFOW s{ sizeof s }; s.fMask = SEE_MASK_FLAG_LOG_USAGE | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI; s.lpVerb = verbe; s.lpFile = c.c_str(); s.lpParameters = a.empty() ? nullptr : a.c_str(); s.nShow = SW_SHOWNORMAL; wstring d = Env(L"USERPROFILE"); if (c.size() < 3 || c[1] != L':') s.lpDirectory = d.c_str(); if (ShellExecuteExW(&s)) return 0;
-    DWORD e = GetLastError(); Journal(L"ouverture refusée (%u) : %s", e, c.c_str()); if (e == ERROR_CANCELLED && (verbe || Existe(c))) return 1; Fil(); wstring n = NomDe(c); return Question(nullptr, "info", (n.empty() ? c : n) + (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND ? L" est introuvable" : L" ne s'ouvre pas"), L"", { L"Réessayer", L"Fermer" }) == 0 ? Ouvre(cible, args, verbe) : 1; }
+    DWORD e = GetLastError(); Journal(L"ouverture refusée (%u) : %s", e, c.c_str()); if (e == ERROR_CANCELLED && (verbe || Existe(c))) return 1; if (e == ERROR_NO_ASSOCIATION && Existe(c)) return FenetreAvec(c); Fil(); wstring n = NomDe(c); return Question(nullptr, "info", (n.empty() ? c : n) + (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND ? L" est introuvable" : L" ne s'ouvre pas"), L"", { L"Réessayer", L"Fermer" }) == 0 ? Ouvre(cible, args, verbe) : 1; }
 
 // -1 : ce n'est pas une tâche d'outil
 int OutilPrincipal(const vector<wstring>& a) {
@@ -240,6 +247,9 @@ int OutilPrincipal(const vector<wstring>& a) {
     if (q == L"--montrer" && R.fichiers) { Fil(); return FenetreFichiers(DossierDe(arg(1)), arg(1)); }
     if (q == L"--montrer") { PIDLIST_ABSOLUTE p = ILCreateFromPathW(arg(1).c_str()); HRESULT h = p ? SHOpenFolderAndSelectItems(p, 0, nullptr, 0) : E_FAIL; if (FAILED(h)) return Ouvre(DossierDe(arg(1)), L""); ILFree(p); return 0; }
     if (q == L"--menu") return Menu(ListeDe(arg(1), true), _wtoi(arg(2).c_str()), _wtoi(arg(3).c_str()), (HWND)_wcstoui64(arg(4).c_str(), nullptr, 10), arg(5)); if (q == L"--emplacement") return Montrer_(Emplacement(arg(1))); if (q == L"--raccourci") return Raccourci(arg(1)); if (q == L"--coller") return Coller(); if (q == L"--copier") { CopierFichiers(ListeDe(arg(1), true), false); return 0; } if (q == L"--jeter-un") return Operation(2, { arg(1) }, L""); if (q == L"--jeter") return Operation(2, ListeDe(arg(1), true), L""); if (q == L"--deposer") return Operation(arg(1) == L"copier" ? 0 : 1, ListeDe(arg(2), true), arg(3));
+    if (q == L"--taches") return FenetreTaches(); if (q == L"--calcul") return FenetreCalcul(); if (q == L"--projeter") return FenetreProjection(); if (q == L"--avec") return FenetreAvec(arg(1)); if (q == L"--arreter") return Arreter(arg(1));
+    if (q == L"--image") { int r = FenetreImage(arg(1)); return r == -2 ? 1 : r; } if (q == L"--fond-mettre") { wstring f = FondAjouter(arg(1)); if (f.empty()) return 1; R.fond = FondEtendu(R.fond) ? L"etendu:" + f : f; R.fonds.clear(); R.Ecrire(); if (HWND n = FindWindowW(L"Nacre.Noyau", nullptr)) PostMessageW(n, WM_APP + 21, 0, 0); return 0; }
+    if (q == L"--habits") return HabitsPoser(); if (q == L"--coeur") return arg(1) == L"rendre" ? CoeurRendre() : arg(1) == L"poser" ? CoeurPoser() : 1;
     if (q == L"--capture") return Capture(); if (q == L"--demarrages") return Demarrages_(); if (q == L"--alim") return Alim(arg(1));
     if (q == L"--apps") { const wchar_t* k = L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"; DWORD c = arg(1) == L"claires"; RegEcrire(HKEY_CURRENT_USER, k, L"AppsUseLightTheme", c); RegEcrire(HKEY_CURRENT_USER, k, L"SystemUsesLightTheme", c); DWORD_PTR r; SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 300, &r); return 0; }
     return -1;

@@ -31,7 +31,7 @@ function Barre { $n = 0; $h = [IntPtr]::Zero; while (($h = [X]::FindWindowExW([I
 function Ouvrir($id) { $p = Start-Process $pose '--ouvrir', "`"shell:AppsFolder\$id`"" -PassThru; [void]$p.WaitForExit(40000) }
 Add-Type 'using System; using System.Runtime.InteropServices; public static class X { [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr a, IntPtr b, string c, string t); }'
 
-$p = Start-Process $exe '--poser' -PassThru; [void]$p.WaitForExit(30000); $p = Start-Process $pose '--nacre' -PassThru; [void]$p.WaitForExit(40000)
+$p = Start-Process $exe '--poser' -PassThru; [void]$p.WaitForExit(30000); Add-Content "$env:LOCALAPPDATA\Nacre\reglages.ini" 'outils=0' -Encoding utf8NoBOM; $p = Start-Process $pose '--nacre' -PassThru; [void]$p.WaitForExit(40000)
 Voir "Nacre remplace l'explorateur" ((Attendre { Visible 'Barre Nacre' } 15) -and -not (Get-Process explorer -ErrorAction SilentlyContinue))
 Start-Sleep 4; $dem = Demarrages; $zone = Zone
 
