@@ -5,6 +5,7 @@ struct Ecran_ { wstring dev, nom; int l = 0, h = 0, f = 0; POINT p{}; bool princ
 vector<Ecran_> Ecrans();
 bool EcranMode(const Ecran_& e, int l, int h, int f, bool garder);
 void EcranPrincipal(const vector<Ecran_>& v, int i);
+LONG EcransPlacer(const vector<Ecran_>& v, const vector<RECT>& ou, bool essai = false);   // 0 si Windows accepte ; essai : rien n'est changé
 void EcranEchelle(const Ecran_& e, int pct);
 
 struct Appareil { wstring id, nom; bool choisi; };

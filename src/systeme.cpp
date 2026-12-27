@@ -29,6 +29,13 @@ vector<Ecran_> Ecrans() {
 }
 bool EcranMode(const Ecran_& e, int l, int h, int f, bool garder) { DEVMODEW m{}; m.dmSize = sizeof m; m.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY; m.dmPelsWidth = l; m.dmPelsHeight = h; m.dmDisplayFrequency = f; if (ChangeDisplaySettingsExW(e.dev.c_str(), &m, nullptr, CDS_TEST, nullptr) != DISP_CHANGE_SUCCESSFUL) return false; return ChangeDisplaySettingsExW(e.dev.c_str(), &m, nullptr, garder ? CDS_UPDATEREGISTRY : 0, nullptr) == DISP_CHANGE_SUCCESSFUL; }
 void EcranPrincipal(const vector<Ecran_>& v, int i) { for (int k = 0; k < (int)v.size(); k++) { DEVMODEW m{}; m.dmSize = sizeof m; EnumDisplaySettingsExW(v[k].dev.c_str(), ENUM_CURRENT_SETTINGS, &m, 0); m.dmFields = DM_POSITION; m.dmPosition.x = v[k].p.x - v[i].p.x; m.dmPosition.y = v[k].p.y - v[i].p.y; ChangeDisplaySettingsExW(v[k].dev.c_str(), &m, nullptr, CDS_UPDATEREGISTRY | CDS_NORESET | (k == i ? CDS_SET_PRIMARY : 0), nullptr); } ChangeDisplaySettingsExW(nullptr, nullptr, nullptr, 0, nullptr); }
+LONG EcransPlacer(const vector<Ecran_>& v, const vector<RECT>& ou, bool essai) {
+    int pr = 0; for (int i = 0; i < (int)v.size(); i++) if (v[i].principal) pr = i;      // l'écran principal est toujours à l'origine
+    UINT32 np = 0, nm = 0; if (LONG r = GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &np, &nm)) return r; vector<DISPLAYCONFIG_PATH_INFO> p(np); vector<DISPLAYCONFIG_MODE_INFO> m(nm); if (LONG r = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, p.data(), &nm, m.data(), nullptr)) return r;
+    int faits = 0; for (UINT32 k = 0; k < nm; k++) if (m[k].infoType == DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE) for (int i = 0; i < (int)v.size(); i++) if (m[k].id == v[i].src && m[k].adapterId.LowPart == v[i].ad.LowPart && m[k].adapterId.HighPart == v[i].ad.HighPart) { m[k].sourceMode.position = { ou[i].left - ou[pr].left, ou[i].top - ou[pr].top }; faits++; }
+    if (faits != (int)v.size()) return ERROR_NOT_FOUND;
+    return SetDisplayConfig(np, p.data(), nm, m.data(), SDC_USE_SUPPLIED_DISPLAY_CONFIG | (essai ? SDC_VALIDATE : SDC_APPLY | SDC_SAVE_TO_DATABASE));
+}
 void EcranEchelle(const Ecran_& e, int pct) { EchLire q{}; q.h = { (DISPLAYCONFIG_DEVICE_INFO_TYPE)-3, sizeof q, e.ad, e.src }; if (DisplayConfigGetDeviceInfo(&q.h)) return; for (int k = 0; k < 12; k++) if (ECHS[k] == pct) { EchEcrire s{}; s.h = { (DISPLAYCONFIG_DEVICE_INFO_TYPE)-4, sizeof s, e.ad, e.src }; s.rel = k + q.mini; DisplayConfigSetDeviceInfo(&s.h); } }
 
 // ── Son ──

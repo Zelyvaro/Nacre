@@ -2,6 +2,7 @@
 #include "fenetre.h"
 #include "dialogue.h"
 #include "systeme.h"
+#include "agencer.h"
 #include "fonds.h"
 #include "habits.h"
 #include "pose.h"
@@ -19,6 +20,17 @@ static const struct { const char* i; const wchar_t *t, *cles; } PAGES[P_N] = {
     { "appli", L"Applications", L"appsfeatures appsfeatures-app optionalfeatures apps" }, { "demarrage", L"Démarrage", L"startupapps" }, { "batterie", L"Alimentation", L"powersleep batterysaver" }, { "disque", L"Stockage", L"storagesense storagepolicies" }, { "souris", L"Souris et clavier", L"mousetouchpad typing keyboard easeofaccess-mouse" }, { "reglages", L"Système", L"systeme notifications" }, { "etoile", L"Habillage", L"habillage lockscreen fonts personalization-lockscreen" }, { "idee", L"Suggestions", L"suggestions feedback" }, { "info", L"À propos", L"about" } };
 static int PageDe(const wstring& c) { wstring n = L" " + Bas(c) + L" "; if (n.size() == 2) return 0; for (int i = 0; i < P_N; i++) if ((L" " + wstring(PAGES[i].cles) + L" ").find(n) != wstring::npos) return i; return -1; }
 
+// Le numéro de chaque écran, montré quelques secondes dessus
+struct Numero : Surface {
+    int n = 0; wstring nom; const wchar_t* Nom() override { return L"Numéro d'écran"; }
+    void Peindre(Toile& g) override { Rf r{ 26, 26, L() - 26, Ha() - 26 }; g.Panneau(r, 26); float cy = (r.top + r.bottom) / 2; g.Texte(Format(L"%d", n), { r.left, cy - 62, r.right, cy + 26 }, 74, 700, T.texte, Centre); g.Texte(nom, { r.left + 10, cy + 34, r.right - 10, cy + 58 }, 14, 550, T.doux, Centre); }
+};
+static void Reperer(const vector<Ecran_>& v) {
+    static vector<Numero*> l; static int tour = 0; int t = ++tour; for (auto& m : Moniteurs()) for (int i = 0; i < (int)v.size(); i++) if (v[i].dev == m.nom) {
+        while ((int)l.size() <= i) { l.push_back(new Numero); l.back()->Creer(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT); } auto s = l[i]; s->n = i + 1; s->nom = v[i].nom; s->ech = m.ech; int c = (int)(252 * m.ech); s->Placer(m.r.left + (int)(14 * m.ech), m.travail.bottom - c - (int)(14 * m.ech), c, c); s->Montrer(false); }
+    Plus_tard(3200, [t] { if (t == tour) for (auto s : l) if (s->visible) s->Cacher(); });
+}
+
 struct Reglage : Fenetre {
     int page = 0, nid = 0; float x = 0, w = 0, y = 0, but = 0, reste = 0, tout = 0; Rf vue{}; ComPtr<ID2D1Bitmap> fonds[6]; wstring info; bool cherche = false; const wchar_t* Nom() override { return L"Paramètres"; }
     static constexpr const wchar_t* NOMS[6] = { L"abysse", L"perle", L"aurore", L"lagon", L"encre", L"braise" }; static constexpr const wchar_t* BEAUX[6] = { L"Abysse", L"Perle", L"Aurore", L"Lagon", L"Encre", L"Braise" };
@@ -33,7 +45,7 @@ struct Reglage : Fenetre {
     void Charger(int p) {
         lu[p] = true; switch (p) {
         case P_FOND: FondLire(); break;
-        case P_ECRAN: Lire([] { return Ecrans(); }, [this](vector<Ecran_> v) { ecr = v; if (iec >= (int)v.size()) iec = 0; }); break;
+        case P_ECRAN: Lire([] { return Ecrans(); }, [this](vector<Ecran_> v) { ecr = v; if (iec >= (int)v.size()) iec = 0; PosLire(); }); break;
         case P_SON: Lire([] { return SonAppareils(false); }, [this](vector<Appareil> v) { sor = v; }); Lire([] { return SonAppareils(true); }, [this](vector<Appareil> v) { mic = v; }); mv = MicroVolume(); sons = SonApps(); break;
         case P_RESEAU: car = Cartes(); Lire([] { vector<Reseau> v; int r = WifiLire(v, false); return std::make_pair(r, v); }, [this](std::pair<int, vector<Reseau>> r) { wst = r.first; wif = r.second; }); break;
         case P_BT: if (h) BtLire(false, [this](int r, vector<Bt> v) { bst = r; bts = v; Redessiner(); }); break;
@@ -95,13 +107,34 @@ struct Reglage : Fenetre {
         Ecran_ e = ecr[iec]; if (l == e.l && ht == e.h && f == e.f) return; if (!EcranMode(e, l, ht, f, false)) { Question(h, "info", L"Réglage refusé", L"Cet écran n'accepte pas ce mode.", { L"OK" }); return; } Sleep(400);
         if (Question(h, "ecran", L"Garder cet affichage ?", Format(L"%d × %d à %d Hz", l, ht, f), { L"Garder", L"Revenir" }, false, 12) == 0) EcranMode(e, l, ht, f, true); else EcranMode(e, e.l, e.h, e.f, false); Charger(P_ECRAN);
     }
+    // ── Disposition des écrans : pos = celle qu'on voit, prevu = ce que donnerait le geste en cours ──
+    vector<RECT> pos, prevu; int tire = -1; bool parti = false; float gxE = 0, gyE = 0, sxE = 0, syE = 0, kE = 1;
+    void PosLire() { pos.clear(); for (auto& e : ecr) pos.push_back({ e.p.x, e.p.y, e.p.x + e.l, e.p.y + e.h }); tire = -1; }
+    bool Change_() { for (int i = 0; i < (int)ecr.size(); i++) if (pos[i].left - pos[0].left != ecr[i].p.x - ecr[0].p.x || pos[i].top - pos[0].top != ecr[i].p.y - ecr[0].p.y) return true; return false; }
+    void Tenir(int i, float mx, float my) {
+        if (tire == -2 || i >= (int)pos.size()) return; if (tire != i) { tire = i; iec = i; parti = false; gxE = sxE = mx; gyE = syE = my; prevu = pos; return; }
+        sxE = mx; syE = my; if (!parti && (ecr.size() < 2 || hypotf(mx - gxE, my - gyE) < 5)) return; parti = true; auto& r = pos[i]; prevu = Agence::Poser(pos, i, (r.left + r.right) / 2. + (mx - gxE) / kE, (r.top + r.bottom) / 2. + (my - gyE) / kE);
+    }
+    void Poser_() { if (tire >= 0 && parti && prevu.size() == pos.size()) pos = prevu; tire = -1; parti = false; Redessiner(); }
+    void Appliquer() {
+        if (g_essai) return; if (LONG r = EcransPlacer(ecr, pos)) { Journal(L"disposition des écrans refusée (%d)", r); Question(h, "info", L"Réglage refusé", L"Windows n'accepte pas cette disposition.", { L"OK" }); return; }
+        for (HWND n = nullptr; (n = FindWindowExW(nullptr, n, L"Nacre.Noyau", nullptr));) PostMessageW(n, WM_DISPLAYCHANGE, 0, 0); Plus_tard(500, [this] { Charger(P_ECRAN); });
+    }
     void Affichage(Toile& g) {
-        if (ecr.empty()) return; RECT b{ 99999, 99999, -99999, -99999 }; for (auto& e : ecr) { b.left = std::min(b.left, e.p.x); b.top = std::min(b.top, e.p.y); b.right = std::max(b.right, e.p.x + e.l); b.bottom = std::max(b.bottom, e.p.y + e.h); } float ht = 190, k = std::min((w - 60) / (b.right - b.left), (ht - 40) / (b.bottom - b.top)), ox = x + (w - (b.right - b.left) * k) / 2, oy = y + (ht - (b.bottom - b.top) * k) / 2; Rf c = Boite(x, y, w, ht); g.Plein(c, 19, T.carte); g.Contour(c, 19, T.trait);
-        for (int i = 0; i < (int)ecr.size(); i++) { auto& e = ecr[i]; int id = Id(); Rf r = Boite(ox + (e.p.x - b.left) * k + 3, oy + (e.p.y - b.top) * k + 3, e.l * k - 6, e.h * k - 6); g.Plein(r, 11, T.plein); g.Plein(r, 11, Fondu(T.appui, Sur(id))); if (i == iec) g.NacreContour(r, 11, 1, 2); else g.Contour(r, 11, T.trait); float cy = (r.top + r.bottom) / 2; g.Texte(Format(L"%d", i + 1), { r.left, cy - 26, r.right, cy + 8 }, 22, 650, i == iec ? T.texte : T.doux, Centre); g.Texte(e.nom, { r.left + 6, cy + 8, r.right - 6, cy + 28 }, 11.5f, 500, T.doux, Centre); Zone_(id, r, [this, i] { iec = i; Redessiner(); }); } y += ht + 14;
+        if (ecr.empty()) return; if (pos.size() != ecr.size()) PosLire(); RECT b = pos[0]; for (auto& r : pos) { b.left = std::min(b.left, r.left); b.top = std::min(b.top, r.top); b.right = std::max(b.right, r.right); b.bottom = std::max(b.bottom, r.bottom); }
+        float ht = 230, k = std::min((w - 60) / (b.right - b.left), (ht - 56) / (b.bottom - b.top)), ox = (w - (b.right - b.left) * k) / 2 - b.left * k, oy = (ht - (b.bottom - b.top) * k) / 2 - b.top * k; kE = k; Rf c = Boite(x, y, w, ht); g.Plein(c, 19, T.carte); g.Contour(c, 19, T.trait); bool leve = tire >= 0 && parti && tire < (int)ecr.size(); auto& vu = leve ? prevu : pos;
+        auto case_ = [&](const RECT& r) { return Rf{ ox + r.left * k + 3, oy + r.top * k + 3, ox + r.right * k - 3, oy + r.bottom * k - 3 }; }; int id0 = nid; nid += (int)ecr.size(); if (leve) { Rf r = case_(prevu[tire]); r = { r.left + x, r.top + y, r.right + x, r.bottom + y }; g.Plein(r, 11, Fondu(T.acc[1], .10f)); g.NacreContour(r, 11, .55f, 1.5f); }
+        for (int o = 0; o < (int)ecr.size(); o++) {      // celui qu'on tient passe devant les autres
+            int i = leve ? (o == (int)ecr.size() - 1 ? tire : o < tire ? o : o + 1) : o, id = 1001 + page * 1000 + id0 + i; auto& e = ecr[i]; bool moi = leve && i == tire; Rf r = case_(vu[i]); if (moi) { r = case_(pos[i]); float dx = sxE - gxE, dy = syE - gyE; r = { r.left + dx, r.top + dy, r.right + dx, r.bottom + dy }; }
+            float* v[4] = { &r.left, &r.top, &r.right, &r.bottom }; for (int z = 0; z < 4; z++) { int cl = -200 - i * 4 - z; if (moi) anims[cl] = *v[z]; else *v[z] = Anim(cl, *v[z], 17); } r = { r.left + x, r.top + y, r.right + x, r.bottom + y };
+            float p = Anim(-300 - i, moi ? 1.f : 0.f, 18); if (p > .01f) g.Ombre(r, 11, 20 * p, .45f * p); g.Plein(r, 11, Entre(T.carte, C(T.clair ? 0xFFFFFF : 0x2A2F3A), p)); g.Plein(r, 11, T.plein); g.Plein(r, 11, Fondu(T.appui, Sur(id) * (1 - p))); if (i == iec) g.NacreContour(r, 11, 1, 2); else g.Contour(r, 11, T.trait); float cy = (r.top + r.bottom) / 2; g.Texte(Format(L"%d", i + 1), { r.left, cy - 26, r.right, cy + 8 }, 22, 650, i == iec ? T.texte : T.doux, Centre); g.Texte(e.nom, { r.left + 6, cy + 8, r.right - 6, cy + 28 }, 11.5f, 500, T.doux, Centre);
+            Zone_(id, r, [this, i] { iec = i; Redessiner(); }); if (!zones.empty() && zones.back().id == id) zones.back().glisse = [this, i](float mx, float my) { Tenir(i, mx, my); };
+        } y += ht + 12;
+        Btn(g, Boite(x, y, 126, 44), L"Repérer", [this] { Reperer(ecr); }, 1, "chercher"); Btn(g, Boite(x + 134, y, 126, 44), L"Projeter", [] { Ouvrir(L"DisplaySwitch.exe"); }, 1, "ecran"); if (tire < 0 && Change_()) { Btn(g, Boite(x + w - 240, y, 110, 44), L"Annuler", [this] { PosLire(); Redessiner(); }); Btn(g, Boite(x + w - 122, y, 122, 44), L"Appliquer", [this] { Appliquer(); }, 0); } else nid += 2; y += 56;
         auto& e = ecr[iec]; Liste(g, L"Définition", Format(L"%d × %d", e.l, e.h), [this] { vector<Entree> v; auto e = ecr[iec]; for (auto& t : e.tailles) { auto q = t; v.push_back({ nullptr, Format(L"%d × %d", t.first, t.second), [this, q, e] { auto f = e.freq.at(q); int m = f[0]; for (int z : f) if (z == e.f) m = z; Mode(q.first, q.second, m); }, false, L"", false, t.first == e.l && t.second == e.h }); } return v; });
         Liste(g, L"Fréquence", Format(L"%d Hz", e.f), [this] { vector<Entree> v; auto e = ecr[iec]; for (int f : e.freq[{ e.l, e.h }]) v.push_back({ nullptr, Format(L"%d Hz", f), [this, e, f] { Mode(e.l, e.h, f); }, false, L"", false, f == e.f }); return v; });
         if (!e.echs.empty()) Liste(g, L"Taille du texte et des apps", Format(L"%d %%", e.ech), [this] { vector<Entree> v; auto e = ecr[iec]; for (int p : e.echs) v.push_back({ nullptr, Format(L"%d %%", p), [this, e, p] { EcranEchelle(e, p); Plus_tard(700, [this] { Charger(P_ECRAN); }); }, false, L"", false, p == e.ech }); return v; });
-        Oui(g, L"Écran principal", e.principal, [this] { if (!ecr[iec].principal) { EcranPrincipal(ecr, iec); Plus_tard(700, [this] { Charger(P_ECRAN); }); } }); Btn(g, Boite(x, y, 220, 46), L"Projeter", [] { Ouvrir(L"DisplaySwitch.exe"); }, 1, "ecran"); y += 58;
+        Oui(g, L"Écran principal", e.principal, [this] { if (!ecr[iec].principal) { EcranPrincipal(ecr, iec); Plus_tard(700, [this] { Charger(P_ECRAN); }); } });
     }
     void Son(Toile& g) {
         auto liste = [&](vector<Appareil>& v, const char* ic) { for (auto& a : v) { int id = Id(); Rf r = Rang(g, a.nom.c_str(), L"", ic, nullptr, 60, 52); if (r.bottom < vue.top || r.top > vue.bottom) continue; g.Plein(r, 17, Fondu(T.plein, Sur(id) * .5f)); if (a.choisi) { g.NacreContour(r, 17, .9f, 1.5f); g.Icone("verif", r.right - 30, r.top + 26, 17, T.acc[1], 2.4f); } wstring q = a.id; Zone_(id, r, [this, q] { SonChoisir(q); Plus_tard(250, [this] { Charger(P_SON); }); }); } };
@@ -179,9 +212,9 @@ struct Reglage : Fenetre {
         tout = y - y0 + 20; g.FinDecouper(); if (tout > v + 1) { float th = std::max(40.f, (v - 12) * v / tout), ty = vue.top + 6 + (v - 12 - th) * reste / (tout - v), s = Anim(-3, survol == 9 ? 1.f : 0.f); g.Plein({ LL - 11 - s * 2, ty, LL - 7, ty + th }, 3, Fondu(T.doux, .35f + .35f * s)); Ajouter(9, { LL - 16, vue.top, LL, vue.bottom }, {}); float tt = tout; zones.back().glisse = [this, th, v, tt](float, float my) { but = std::clamp((my - vue.top - 6 - th / 2) / (v - 12 - th), 0.f, 1.f) * (tt - v); anims[-2] = but; Redessiner(); }; }
     }
     void Molette(float d) override { POINT p; GetCursorPos(&p); ScreenToClient(h, &p); float px = p.x / ech, py = p.y / ech; if (page == P_IDEES && !envoi && idee.haut > zPave.bottom - zPave.top - 48 && px > zPave.left && px < zPave.right && py > zPave.top && py < zPave.bottom) { idee.Molette(d); Redessiner(); return; } but = std::clamp(but - d * 110, 0.f, std::max(0.f, tout - (vue.bottom - vue.top))); Redessiner(); }
-    void Touche(UINT k) override { Champ* c = foyer == 1 ? &cle : foyer == 2 ? &filtre : foyer == 4 ? &pseudo : nullptr; if (page == P_IDEES && foyer && (k == VK_TAB || (k == VK_RETURN && (foyer == 4 || GetKeyState(VK_CONTROL) < 0)))) { if (k == VK_RETURN) Envoyer(); else foyer = 7 - foyer; Redessiner(); return; } if (foyer == 3 && k != VK_ESCAPE) { retour.clear(); idee.Touche(k); Redessiner(); return; } if (k == VK_ESCAPE) { foyer = 0; joint.clear(); filtre.Mettre(L""); } else if (c && k == VK_RETURN && foyer == 1) { for (auto& n : wif) if (n.nom == joint) { Joindre(n, cle.t); return; } } else if (c) c->Touche(k); else if (k == VK_DOWN || k == VK_UP) { Aller((page + (k == VK_DOWN ? 1 : (int)P_N - 1)) % (int)P_N); return; } Redessiner(); }
+    void Touche(UINT k) override { if (tire >= 0 && k == VK_ESCAPE) { tire = -2; parti = false; Redessiner(); return; } Champ* c = foyer == 1 ? &cle : foyer == 2 ? &filtre : foyer == 4 ? &pseudo : nullptr; if (page == P_IDEES && foyer && (k == VK_TAB || (k == VK_RETURN && (foyer == 4 || GetKeyState(VK_CONTROL) < 0)))) { if (k == VK_RETURN) Envoyer(); else foyer = 7 - foyer; Redessiner(); return; } if (foyer == 3 && k != VK_ESCAPE) { retour.clear(); idee.Touche(k); Redessiner(); return; } if (k == VK_ESCAPE) { foyer = 0; joint.clear(); filtre.Mettre(L""); } else if (c && k == VK_RETURN && foyer == 1) { for (auto& n : wif) if (n.nom == joint) { Joindre(n, cle.t); return; } } else if (c) c->Touche(k); else if (k == VK_DOWN || k == VK_UP) { Aller((page + (k == VK_DOWN ? 1 : (int)P_N - 1)) % (int)P_N); return; } Redessiner(); }
     void Car(wchar_t c) override { if (page == P_IDEES) { if (envoi) return; if (c == 9) return; if (foyer == 4) { if (pseudo.t.size() < 40 || c < 32) pseudo.Car(c); } else { foyer = 3; retour.clear(); idee.Car(c); } } else if (foyer == 1) cle.Car(c); else if (foyer == 2 || page == P_APPS) { foyer = 2; filtre.Car(c); but = 0; } Redessiner(); }
-    LRESULT Message(UINT m, WPARAM, LPARAM l, bool& f) override { if (m == WM_LBUTTONUP) tenu = false; else if (m == WM_COPYDATA) { auto d = (COPYDATASTRUCT*)l; if (d->dwData == 0x4E41 && d->cbData >= 2) { int p = PageDe(wstring((const wchar_t*)d->lpData, wcsnlen((const wchar_t*)d->lpData, d->cbData / 2))); Aller(std::max(0, p)); ShowWindow(h, IsIconic(h) ? SW_RESTORE : SW_SHOW); SetForegroundWindow(h); } f = true; return 1; } return 0; }
+    LRESULT Message(UINT m, WPARAM, LPARAM l, bool& f) override { if (m == WM_LBUTTONUP) { tenu = false; if (tire != -1) Poser_(); } else if (m == WM_DISPLAYCHANGE && page == P_ECRAN) Plus_tard(400, [this] { Charger(P_ECRAN); }); else if (m == WM_COPYDATA) { auto d = (COPYDATASTRUCT*)l; if (d->dwData == 0x4E41 && d->cbData >= 2) { int p = PageDe(wstring((const wchar_t*)d->lpData, wcsnlen((const wchar_t*)d->lpData, d->cbData / 2))); Aller(std::max(0, p)); ShowWindow(h, IsIconic(h) ? SW_RESTORE : SW_SHOW); SetForegroundWindow(h); } f = true; return 1; } return 0; }
 };
 int FenetreReglages(const wstring& pg) {
     wstring c = pg; size_t e = c.find_first_of(L"?&"); if (e != wstring::npos) c.resize(e); int p = PageDe(c); if (p < 0) { Ouvrir(L"control.exe"); return 0; }
@@ -190,4 +223,9 @@ int FenetreReglages(const wstring& pg) {
     MSG g; while (GetMessageW(&g, nullptr, 0, 0) > 0) { TranslateMessage(&g); DispatchMessageW(&g); } return 0;
 }
 void PhotosReglages(const wstring& d) { Reglage r; r.Preparer(); r.ech = 1; r.Placer(0, 0, 1060, 720); for (int k = 0; k < P_N; k++) { r.page = k; r.but = 0; r.anims.clear(); if (k == P_IDEES) r.idee.Ecrire(L""); if (k == P_BT) { r.bst = 1; r.bts = { { L"a", L"Casque", true, true }, { L"b", L"Manette", true, false } }; } r.Photo(d + Format(L"\\reglages-%02d.png", k)); } }
+void PhotosEcrans(const wstring& d) {
+    Reglage r; r.Preparer(); r.ech = 1; r.Placer(0, 0, 1060, 720); r.page = P_ECRAN; auto un = [&](const wchar_t* n) { r.Photo(d + L"\\ecrans-" + n + L".png"); }; un(L"1-avant"); wstring s; for (auto& e : r.ecr) s += Format(L"%s %s %d,%d %dx%d principal %d\n", e.dev.c_str(), e.nom.c_str(), e.p.x, e.p.y, e.l, e.h, e.principal); if (r.ecr.size() < 2) { EcrireFichier(d + L"\\ecrans.txt", Utf8(s)); return; }
+    int g = 0, m = 0; for (int i = 0; i < (int)r.pos.size(); i++) if (r.pos[i].left < r.pos[g].left) g = i; for (int i = 0; i < (int)r.pos.size(); i++) if (r.pos[i].left > r.pos[g].left && (m == g || r.pos[i].left < r.pos[m].left)) m = i; float a = (r.pos[m].left - r.pos[g].left) * r.kE;
+    r.Tenir(g, 300, 200); r.Tenir(g, 300 + a * .8f, 214); un(L"2-tenu"); r.Poser_(); un(L"3-pose"); for (auto& q : r.pos) s += Format(L"-> %d,%d\n", q.left, q.top); s += Format(L"Windows : %d\n", EcransPlacer(r.ecr, r.pos, true)); r.Tenir(m, 500, 200); r.Tenir(m, 500, 200 - 1000 * r.kE); un(L"4-dessus"); r.Poser_(); un(L"5-dessus"); s += Format(L"Windows, l'un sur l'autre : %d\n", EcransPlacer(r.ecr, r.pos, true)); EcrireFichier(d + L"\\ecrans.txt", Utf8(s));
+}
 void PhotosFonds(const wstring& d) { int e = g_ecran; g_ecran = -1; Reglage r; r.Preparer(); r.ech = 1; r.FondLire(); r.Placer(0, 0, 1060, 900); r.page = P_FOND; r.Photo(d + L"\\fonds.png"); wstring f = R.fond; auto k = R.fonds; if (!r.ims.empty()) { R.fonds.clear(); R.fond = L"etendu:" + r.ims[0]; r.Photo(d + L"\\fonds-etendu.png"); } r.but = 700; r.Photo(d + L"\\fonds-bas.png"); R.fond = f; R.fonds = k; g_ecran = e; }
