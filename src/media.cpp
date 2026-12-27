@@ -80,7 +80,7 @@ void AvisLire() {
         DansInterface([tous = v] {
             EffacesLire(); vector<UnAvis> v; std::set<std::pair<unsigned, int64_t>> la; for (auto& a : tous) if (g_effaces.count({ a.id, a.ne })) la.insert({ a.id, a.ne }); else v.push_back(a);
             if (!tous.empty() && la.size() != g_effaces.size()) { g_effaces = la; EffacesEcrire(); }          // les autres ont bien quitté Windows
-            for (auto& a : v) if (!g_vus.count(a.id)) { g_vus[a.id] = true; if (!g_premier) { UnAvis q = a; Avis_(a.app, a.titre, a.texte, a.source, [q] { AvisRetirer(q.id); if (q.source.size() > 4) LancerApp(q.source.substr(4)); }); } }
+            for (auto& a : v) if (!g_vus.count(a.id)) { g_vus[a.id] = true; if (!g_premier) { UnAvis q = a; if (!ClavierCede()) Avis_(a.app, a.titre, a.texte, a.source, [q] { AvisRetirer(q.id); if (q.source.size() > 4) LancerApp(q.source.substr(4)); }); } }
             g_premier = false; bool c = g_avis.size() != v.size(); g_avis = v; if (c) { BarresRedessiner(); CalendrierSuivre(); }
         });
     });

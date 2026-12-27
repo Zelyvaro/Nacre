@@ -60,7 +60,7 @@ void PlateauDebut(); void PlateauCeder(); void PlateauDevant();   // céder : l'
 void PlateauClic(const Icone& i, int bouton, int x, int y);   // 0 gauche, 1 droit, 2 double
 
 // ── Clavier et système ──
-void ClavierDebut(HWND h); void ClavierCeder(); void ClavierReprendre();
+void ClavierDebut(HWND h); void ClavierCeder(); void ClavierReprendre(); bool ClavierCede();
 void ClavierRaccourci(int id);
 void CaptureEcran();
 void CommandeApp(int cmd);                       // touches volume et média

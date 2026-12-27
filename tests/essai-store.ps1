@@ -92,5 +92,9 @@ Voir "Nacre retrouve la fenêtre du bureau" ($(  $q = [uint32]0; [void][U]::GetW
 Voir "la zone de travail n'a pas bougé" ((Zone) -eq $zone) "$(Zone)"
 Touches 0x5B; Voir "la touche Windows répond toujours" (Attendre { Visible 'Menu Nacre' } 6); Touches 0x1B; Image 'apres'
 
+Ouvrir 'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App'
+Voir "la Calculatrice se rouvre" (Attendre { [V]::Fen() -match 'ApplicationFrameWindow\[Calc[^]]*\] visible À' } 20) ([V]::Fen()); Start-Sleep 2; Image 'calculatrice-2'
+Touches 0x5B; Voir "le menu de Nacre aussi" (Attendre { Visible 'Menu Nacre' } 6); Touches 0x1B
+
 Copy-Item "$env:LOCALAPPDATA\Nacre\journal.txt" "$dos\journal.txt" -ErrorAction SilentlyContinue
 Dire "$($script:rate) échec(s)"; if ($script:rate) { exit 1 }

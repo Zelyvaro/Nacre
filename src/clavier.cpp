@@ -12,10 +12,10 @@ static bool g_fleches = false;
 void LibererRaccourcis();
 // Windows retient Win + flèches avant l'écoute brute. Un crochet les voit, mais il n'existe que tant que la touche Windows est enfoncée :
 // jamais en jeu. Il laisse passer la touche, sinon Windows croirait la touche Windows pressée seule et ouvrirait le menu.
-static HHOOK g_crochet = nullptr; static bool g_cedee = false, g_seule = false; static const ULONG_PTR MARQUE = 0x4E414352;
+static HHOOK g_crochet = nullptr; static bool g_cedee = false, g_crochetWin = false, g_seule = false; static const ULONG_PTR MARQUE = 0x4E414352;
 static bool WinTenue() { return GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0; }
 static LRESULT CALLBACK Crochet(int c, WPARAM w, LPARAM l) {
-    if (c == HC_ACTION && g_cedee && ((KBDLLHOOKSTRUCT*)l)->dwExtraInfo != MARQUE) {
+    if (c == HC_ACTION && g_crochetWin && ((KBDLLHOOKSTRUCT*)l)->dwExtraInfo != MARQUE) {
         UINT k = ((KBDLLHOOKSTRUCT*)l)->vkCode; bool win = k == VK_LWIN || k == VK_RWIN, haut = w == WM_KEYUP || w == WM_SYSKEYUP;
         if (!win) g_seule = false;
         else if (haut && g_seule) {      // une touche muette avant le relâchement : Windows n'ouvre pas son propre menu
@@ -47,9 +47,11 @@ static const struct { int id; UINT mod, vk; } TOUCHES[] = {
 static bool ToucheWindows(HWND h) { auto f = (BOOL(WINAPI*)(HWND))GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetTaskmanWindow"); return f && f(h); }
 // L'explorateur en coulisse laisse toutes les apps du Store voilées si la touche Windows n'est pas à lui : on la lui cède tant qu'il tourne.
 // Pressée seule, elle ouvre quand même le menu de Nacre, par le crochet qui n'existe que tant qu'elle est tenue.
+// Une fois l'explorateur reparti, Windows ne l'envoie plus par la voie normale : le crochet reste en service.
 void ClavierCeder() {
-    if (g_essai || g_cedee) return; g_cedee = true; if (!g_clav) return; Journal(L"touche Windows %s", ToucheWindows(nullptr) ? L"cédée" : L"gardée"); if (!g_fleches) Ecouter(g_clav);
+    if (g_essai || g_cedee) return; g_cedee = g_crochetWin = true; if (!g_clav) return; Journal(L"touche Windows %s", ToucheWindows(nullptr) ? L"cédée" : L"gardée"); if (!g_fleches) Ecouter(g_clav);
 }
+bool ClavierCede() { return g_cedee; }
 void ClavierReprendre() { if (!g_cedee) return; g_cedee = false; if (!g_clav) return; ToucheWindows(nullptr); Journal(L"touche Windows %s", ToucheWindows(g_clav) ? L"reprise" : L"perdue"); }
 void ClavierDebut(HWND h) {
     RegisterShellHookWindow(h);
