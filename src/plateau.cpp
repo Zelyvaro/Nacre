@@ -65,14 +65,15 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_CLOSE) return 0;
     return DefWindowProcW(h, m, w, l);
 }
-void PlateauDebut() {
-    if (g_essai) return;
+static void Creer() {
     WNDCLASSW c{}; c.lpfnWndProc = Proc; c.hInstance = GetModuleHandleW(nullptr); c.lpszClassName = L"Shell_TrayWnd"; RegisterClassW(&c);
     c.lpfnWndProc = DefWindowProcW; c.lpszClassName = L"TrayNotifyWnd"; RegisterClassW(&c);
     RECT r = Moniteurs()[0].r;
     g_tray = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"Shell_TrayWnd", L"", WS_POPUP, r.left, r.bottom - R.taille, r.right - r.left, R.taille, nullptr, nullptr, c.hInstance, nullptr);
     CreateWindowExW(0, L"TrayNotifyWnd", L"", WS_CHILD, 0, 0, 1, 1, g_tray, nullptr, c.hInstance, nullptr);
-    ChangeWindowMessageFilterEx(g_tray, WM_COPYDATA, MSGFLT_ALLOW, nullptr);
+    ChangeWindowMessageFilterEx(g_tray, WM_COPYDATA, MSGFLT_ALLOW, nullptr); SetWindowPos(g_tray, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(L"TaskbarCreated"), 0, 0);
 }
-void PlateauDevant() { if (!g_tray) return; SetWindowPos(g_tray, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); static ULONGLONG der = 0; if (GetTickCount64() - der > 5000) { der = GetTickCount64(); SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(L"TaskbarCreated"), 0, 0); } }
+void PlateauDebut() { if (!g_essai) Creer(); }
+void PlateauCeder() { if (g_tray) DestroyWindow(g_tray); g_tray = nullptr; }
+void PlateauDevant() { if (g_essai) return; if (!g_tray) Creer(); else SetWindowPos(g_tray, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }

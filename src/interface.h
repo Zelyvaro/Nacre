@@ -56,7 +56,7 @@ void BasculeSuivante(bool arriere);              // Alt + Tab
 // ── Zone de notification ──
 struct Icone { HWND h; UINT id, msg, version; GUID guid; bool aGuid, cachee; wstring infobulle; ComPtr<ID2D1Bitmap> img; };
 extern vector<Icone> g_plateau;
-void PlateauDebut(); void PlateauDevant();         // Devant : repasse avant la barre d'un explorateur en coulisse
+void PlateauDebut(); void PlateauCeder(); void PlateauDevant();   // céder : l'explorateur ne prend la place du bureau que si aucune barre n'existe
 void PlateauClic(const Icone& i, int bouton, int x, int y);   // 0 gauche, 1 droit, 2 double
 
 // ── Clavier et système ──

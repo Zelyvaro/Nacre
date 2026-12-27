@@ -45,6 +45,9 @@ Image '0-windows'; $avant = Prive $shell; Dire "mémoire de l'interface Windows 
 
 function Couleurs { $k = 'HKCU:\Software\Microsoft\Windows\DWM', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; ($k | ForEach-Object { $p = Get-ItemProperty $_ -ErrorAction SilentlyContinue; foreach ($n in 'AccentColor', 'ColorizationColor', 'ColorizationAfterglow', 'AccentColorMenu', 'StartColorMenu', 'AccentPalette', 'AppsUseLightTheme', 'SystemUsesLightTheme') { "$n=$($p.$n)" } }) -join ';' }
 $coul = Couleurs
+# Accès aux notifications : coupé par défaut sur la machine d'essai, permis comme sur un Windows 11 ordinaire
+foreach ($k in 'HKLM:', 'HKCU:') { $c = "$k\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener"; Dire "INFO  notifications $k $((Get-ItemProperty $c -ErrorAction SilentlyContinue).Value)"; foreach ($x in $c, "$c\NonPackaged") { New-Item $x -Force -ErrorAction SilentlyContinue | Out-Null; Set-ItemProperty $x Value Allow -ErrorAction SilentlyContinue } }
+
 # ── Installation ──
 $p = Start-Process $exe '--photo', "$dos\photos", '--essai' -PassThru; if (-not $p.WaitForExit(60000)) { $p.Kill() }
 Start-Process $exe '--catalogue' -Wait; $p = Start-Process $exe '--poser' -PassThru -Wait

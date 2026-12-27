@@ -20,7 +20,7 @@ static bool Prendre(const wchar_t* titre) {
 static HWND g_poste = nullptr;                           // reçoit les demandes, ne bouge pas
 static LRESULT CALLBACK ProcPoste(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == CEDER) {                                    // le service démarre : la place est à lui jusqu'à sa fin
-        if (g_coq) { DestroyWindow(g_coq); g_coq = nullptr; }
+        if (g_coq) { DestroyWindow(g_coq); g_coq = nullptr; } PlateauCeder();
         if (HANDLE p = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)w)) std::thread([p, h] { WaitForSingleObject(p, INFINITE); CloseHandle(p); PostMessageW(h, REPRENDRE, 0, 0); }).detach(); return 1;
     }
     if (m == REPRENDRE) { Journal(L"coulisse fermée, fenêtre du bureau %s", Prendre(L"interface") ? L"reprise" : L"perdue"); PlateauDevant(); BarresZone(); return 0; }
@@ -98,6 +98,6 @@ static bool ParAlias(const wstring& id, const wstring& alias, const wstring& arg
 }
 int FicheMontrer(const wstring& id) { Fiche m = Manifeste(id); Journal(L"fiche %s : %s, alias « %s »", id.c_str(), m.bureau ? L"bureau" : L"Store", m.alias.c_str()); return 0; }
 HRESULT LancerPaquet(const wstring& id, const wstring& args) {
-    Fiche m = Manifeste(id); if (m.bureau && ParAlias(id, m.alias, args)) return S_OK;
+    Journal(L"ouvrir %s", id.c_str()); Fiche m = Manifeste(id); if (m.bureau && ParAlias(id, m.alias, args)) return S_OK;
     bool la = ApplisPretes(25000); HRESULT h = E_FAIL; for (int i = 0; i < 3 && FAILED(h); i++) { if (i) Sleep(700); h = Activer(id, args); Journal(L"app %s : 0x%08x%s", id.c_str(), h, la ? L"" : L" (sans coulisse)"); } return h;
 }
