@@ -121,7 +121,7 @@ $ap2 = Prive 'Nacre'; Dire "mémoire après les dossiers : $ap2 Mo"
 $don = "$env:LOCALAPPDATA\Nacre"; Voir "pas d'île quand il n'y a rien à dire" (-not (Visible 'Île Nacre'))
 Touches 0x5B; [void](Attendre { Visible 'Menu Nacre' } 4); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('minuteur 12 s'); Start-Sleep 1; Image '30-minuteur'; [Windows.Forms.SendKeys]::SendWait('{ENTER}')
 Voir "l'île montre le minuteur" (Attendre { Visible 'Île Nacre' } 4); Start-Sleep 1; Image '31-ile'; $il = New-Object U+R; $hi = [U]::FindWindowW('Nacre.Surface', 'Île Nacre'); [void][U]::GetWindowRect($hi, [ref]$il); $h0 = $il.B - $il.T; $cx = [int](($il.L + $il.Ri) / 2)
-foreach ($k in 1..8) { Aller ($cx - 4 + $k) 24; Start-Sleep -Milliseconds 60 }; Start-Sleep 1; [void][U]::GetWindowRect($hi, [ref]$il); Voir "elle s'ouvre sous la souris" (($il.B - $il.T) -gt $h0 + 100); Image '32-ile-ouverte'
+foreach ($k in 1..8) { Aller ($cx - 4 + $k) 1; Start-Sleep -Milliseconds 60 }; Start-Sleep 1; [void][U]::GetWindowRect($hi, [ref]$il); Voir "elle s'ouvre sous la souris" (($il.B - $il.T) -gt $h0 + 100); Image '32-ile-ouverte'
 Aller 700 600; Start-Sleep 2; [void][U]::GetWindowRect($hi, [ref]$il); Voir 'elle se referme' (($il.B - $il.T) -eq $h0); Start-Sleep 8; Image '33-fini'; Voir 'fin du minuteur annoncée' (Visible 'Île Nacre'); Voir "puis l'île s'en va" (Attendre { -not (Visible 'Île Nacre') } 14)
 Touches 0xAF; Voir "le volume s'affiche dans l'île" (Attendre { Visible 'Île Nacre' } 2); Start-Sleep -Milliseconds 500; Image '34-volume'; Touches 0xAE
 

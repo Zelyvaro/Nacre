@@ -97,7 +97,8 @@ struct Ile : Surface {
         if (md.image && fg > .01f && Mus()) g.Degrade2(Q, ray, Fondu(md.teinte, .30f * fg), Fondu(md.teinte, .02f)); g.Contour(Q, ray, T.trait);
         if (ft > .01f && Mus() && md.duree > 1) g.Nacre({ Q.left, Q.top, Q.left + std::max(ht, w * (float)(Pos() / md.duree)), Q.bottom }, ray, .9f * ft); else if (ft > .01f) g.Nacre(Q, ray, .55f * ft);
         g.Decouper(Q); if (fp > .01f) Petite(g, cx - lp / 2, y + HP / 2 - (HP - ht) * .5f * (ht < HP ? 1 : 0), fp); if (fg > .01f) Grande(g, cx - LG / 2, y, fg); g.FinDecouper();
-        if (forme == TRAIT || forme == PETITE) Ajouter(90, { Q.left, 0, Q.right, Q.bottom }, {});
+        // presque transparent, mais attrapé par la souris : la pousser contre le bord de l'écran suffit
+        if (forme == TRAIT || forme == PETITE) { float e = forme == TRAIT ? 14.f : 0.f; g.Plein({ Q.left - e, 0, Q.right + e, Q.bottom + (e ? 3 : 0) }, 0, C(0, .008f)); Ajouter(90, { Q.left - e, 0, Q.right + e, Q.bottom + (e ? 3 : 0) }, {}); }
     }
     LRESULT Message(UINT u, WPARAM, LPARAM, bool&) override { if (u == WM_LBUTTONUP && tenu >= 0) { double p = tenu * md.duree; MediaAller(p); md.pos = p; md.quand = Maintenant(); Plus_tard(20, [this] { tenu = -1; Redessiner(); }); } return 0; }
     void Seconde() {

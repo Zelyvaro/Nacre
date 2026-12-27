@@ -45,8 +45,9 @@ int HoteApplis() {
     MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); } ResetEvent(pret); c->Stop(); return 0;
 }
 bool ApplisPretes(int ms) {
-    if (g_essai) return false; ULONGLONG fin = GetTickCount64() + ms; HANDLE p = nullptr;
-    for (;;) { if (HANDLE e = OpenEventW(SYNCHRONIZE, FALSE, PRET)) { bool ok = WaitForSingleObject(e, 100) == WAIT_OBJECT_0; CloseHandle(e); if (ok) break; } else if (!p) { if (!(p = Lancer(L"--applis"))) return false; } else if (WaitForSingleObject(p, 50) == WAIT_OBJECT_0) { CloseHandle(p); return false; } if (GetTickCount64() > fin) { if (p) CloseHandle(p); return false; } }
+    if (g_essai) return false; ULONGLONG fin = GetTickCount64() + ms; HANDLE p = nullptr; int essais = 0;
+    for (;;) { if (HANDLE e = OpenEventW(SYNCHRONIZE, FALSE, PRET)) { bool ok = WaitForSingleObject(e, 100) == WAIT_OBJECT_0; CloseHandle(e); if (ok) break; } else if (!p) { if (!(p = Lancer(L"--applis"))) return false; } else if (WaitForSingleObject(p, 50) == WAIT_OBJECT_0) { CloseHandle(p); p = nullptr; if (++essais >= 3) return false; Sleep(300); }   // il lui arrive de tomber au tout premier démarrage
+         if (GetTickCount64() > fin) { if (p) CloseHandle(p); return false; } }
     if (p) CloseHandle(p); return true;
 }
 void ApplisFin() {
@@ -60,7 +61,7 @@ bool EstPaquet(const wstring& id) { size_t p = id.find(L'!'); return p != wstrin
 static bool DeBureau(const wstring& id) {
     size_t e = id.find(L'!'); wstring fam = id.substr(0, e), app = id.substr(e + 1); UINT32 n = 0, l = 0; GetPackagesByPackageFamily(fam.c_str(), &n, nullptr, &l, nullptr); if (!n || !l) return false; vector<PWSTR> v(n); vector<wchar_t> b(l); if (GetPackagesByPackageFamily(fam.c_str(), &n, v.data(), &l, b.data())) return false;
     wchar_t ch[1024]; UINT32 t = 1024; if (GetPackagePathByFullName(v[0], &t, ch)) return false; wstring x = Bas(Utf16(LireFichier(wstring(ch) + L"\\AppxManifest.xml"))); size_t p = 0; wstring c = L"id=\"" + Bas(app) + L"\"";
-    while ((p = x.find(L"<application ", p)) != wstring::npos) { size_t f = x.find(L'>', p); if (f == wstring::npos) break; wstring s = x.substr(p, f - p); p = f; if (s.find(c) != wstring::npos) return s.find(L"windows.fulltrustapplication") != wstring::npos || s.find(L"packagedclassicapp") != wstring::npos || s.find(L"win32app") != wstring::npos; } return false;
+    for (auto& z : x) if (z == L'\n' || z == L'\r' || z == L'\t') z = L' '; while ((p = x.find(L"<application ", p)) != wstring::npos) { size_t f = x.find(L'>', p); if (f == wstring::npos) break; wstring s = x.substr(p, f - p); p = f; if (s.find(c) != wstring::npos) return s.find(L"windows.fulltrustapplication") != wstring::npos || s.find(L"packagedclassicapp") != wstring::npos || s.find(L"win32app") != wstring::npos; } return false;
 }
 static HRESULT Activer(const wstring& id, const wstring& args) {
     ComPtr<IApplicationActivationManager> m; HRESULT h = CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&m)); if (FAILED(h)) return h;
