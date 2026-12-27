@@ -100,5 +100,12 @@ Ouvrir 'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App'
 Voir "la Calculatrice se rouvre" (Attendre { [V]::Fen() -match 'ApplicationFrameWindow\[Calc[^]]*\] visible À' } 20) ([V]::Fen()); Start-Sleep 2; Image 'calculatrice-2'
 Touches 0x5B; Voir "le menu de Nacre aussi" (Attendre { Visible 'Menu Nacre' } 6); Touches 0x1B
 
+# ouvertures à froid répétées : l'explorateur vient de démarrer, l'app ne doit pas rester sans fenêtre
+foreach ($k in 1..4) {
+  Get-Process CalculatorApp -ErrorAction SilentlyContinue | Stop-Process -Force; [void][U]::PostMessageW([X]::FindWindowExW([IntPtr](-3), [IntPtr]::Zero, 'Nacre.Service', $rien), 0x8002, 0, 0); [void](Attendre { -not (Get-Process explorer -ErrorAction SilentlyContinue) } 12); Start-Sleep 2
+  $t = [Diagnostics.Stopwatch]::StartNew(); Start-Process $pose '--ouvrir', '"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"'
+  Voir "ouverture à froid $k" (Attendre { [V]::Fen() -match 'ApplicationFrameWindow\[Calc[^]]*\] visible À' } 20) "$($t.ElapsedMilliseconds) ms"; Start-Sleep 1
+}
+
 Copy-Item "$env:LOCALAPPDATA\Nacre\journal.txt" "$dos\journal.txt" -ErrorAction SilentlyContinue
 Dire "$($script:rate) échec(s)"; if ($script:rate) { exit 1 }

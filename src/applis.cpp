@@ -87,9 +87,9 @@ static Fiche Manifeste(const wstring& id) {
         break;
     } return r;
 }
-static HRESULT Activer(const wstring& id, const wstring& args) {
+static HRESULT Activer(const wstring& id, const wstring& args, DWORD& pid) {
     ComPtr<IApplicationActivationManager> m; HRESULT h = CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&m)); if (FAILED(h)) return h;
-    CoAllowSetForegroundWindow(m.Get(), nullptr); DWORD pid = 0; h = m->ActivateApplication(id.c_str(), args.empty() ? nullptr : args.c_str(), AO_NOERRORUI, &pid); if (pid) AllowSetForegroundWindow(pid); return h;
+    CoAllowSetForegroundWindow(m.Get(), nullptr); pid = 0; h = m->ActivateApplication(id.c_str(), args.empty() ? nullptr : args.c_str(), AO_NOERRORUI, &pid); if (pid) AllowSetForegroundWindow(pid); return h;
 }
 static bool ParAlias(const wstring& id, const wstring& alias, const wstring& args) {
     if (alias.empty() || alias.find_first_of(L"\\/") != wstring::npos) return false; wstring f = Env(L"LOCALAPPDATA") + L"\\Microsoft\\WindowsApps\\" + id.substr(0, id.find(L'!')) + L"\\" + alias;
@@ -97,7 +97,22 @@ static bool ParAlias(const wstring& id, const wstring& alias, const wstring& arg
     AllowSetForegroundWindow(p.dwProcessId); CloseHandle(p.hThread); CloseHandle(p.hProcess); Journal(L"app %s : par son alias %s", id.c_str(), alias.c_str()); return true;
 }
 int FicheMontrer(const wstring& id) { Fiche m = Manifeste(id); Journal(L"fiche %s : %s, alias « %s »", id.c_str(), m.bureau ? L"bureau" : L"Store", m.alias.c_str()); return 0; }
+// Une app lancée à la seconde où l'explorateur démarre peut rester sans cadre : sa fenêtre existe, mais nulle part à l'écran.
+static bool SansCadre(DWORD pid) {
+    struct S { DWORD pid; bool coeur = false, cadre = false; wstring titre; } s{ pid };
+    auto voir = [](HWND h, LPARAM l) -> BOOL { auto& s = *(S*)l; wchar_t c[64] = L"", t[200] = L""; GetClassNameW(h, c, 64); DWORD q; GetWindowThreadProcessId(h, &q); if (q == s.pid && !wcscmp(c, L"Windows.UI.Core.CoreWindow")) { s.coeur = true; GetWindowTextW(h, t, 200); s.titre = t; } return TRUE; };
+    EnumWindows(voir, (LPARAM)&s); if (!s.coeur) return false;
+    EnumWindows([](HWND h, LPARAM l) -> BOOL { auto& s = *(S*)l; wchar_t c[64] = L"", t[200] = L""; GetClassNameW(h, c, 64); if (wcscmp(c, L"ApplicationFrameWindow") || !IsWindowVisible(h)) return TRUE; GetWindowTextW(h, t, 200); if (t[0] && s.titre == t) s.cadre = true; return TRUE; }, (LPARAM)&s);
+    return !s.cadre;
+}
+static bool NeeApres(HANDLE p, const FILETIME& t0) { FILETIME c, x, y, z; return GetProcessTimes(p, &c, &x, &y, &z) && CompareFileTime(&c, &t0) > 0; }
 HRESULT LancerPaquet(const wstring& id, const wstring& args) {
     Journal(L"ouvrir %s", id.c_str()); Fiche m = Manifeste(id); if (m.bureau && ParAlias(id, m.alias, args)) return S_OK;
-    bool la = ApplisPretes(25000); HRESULT h = E_FAIL; for (int i = 0; i < 3 && FAILED(h); i++) { if (i) Sleep(700); h = Activer(id, args); Journal(L"app %s : 0x%08x%s", id.c_str(), h, la ? L"" : L" (sans coulisse)"); } return h;
+    bool froid = !Poste(L"Nacre.Service"), la = ApplisPretes(25000); if (froid && la) Sleep(1500);      // le temps que l'explorateur sache encadrer une app
+    HRESULT h = E_FAIL; DWORD pid = 0; FILETIME t0; GetSystemTimeAsFileTime(&t0); for (int i = 0; i < 3 && FAILED(h); i++) { if (i) Sleep(700); h = Activer(id, args, pid); Journal(L"app %s : 0x%08x%s", id.c_str(), h, la ? L"" : L" (sans coulisse)"); }
+    for (int e = 0; e < 2 && la && SUCCEEDED(h) && pid; e++) {      // jamais une app qui tournait déjà
+        Sleep(800); bool sans = true; for (int i = 0; i < 8 && (sans = SansCadre(pid)); i++) Sleep(250); if (!sans) break;
+        HANDLE p = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid); if (!p) break; bool a = NeeApres(p, t0);
+        if (a) { TerminateProcess(p, 0); WaitForSingleObject(p, 2000); } CloseHandle(p); if (!a) break; Sleep(400); h = Activer(id, args, pid); Journal(L"app %s : sans cadre, relancée, 0x%08x", id.c_str(), h);
+    } return h;
 }
