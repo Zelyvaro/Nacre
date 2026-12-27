@@ -154,7 +154,16 @@ static int Alim(const wstring& q) {
     if (q == L"verrou") return !LockWorkStation(); if (q == L"veille") return !SetSuspendState(FALSE, FALSE, FALSE); if (q == L"session") return !ExitWindowsEx(EWX_LOGOFF, SHTDN_REASON_FLAG_PLANNED); HANDLE t; TOKEN_PRIVILEGES p{ 1 }; if (OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &t)) { LookupPrivilegeValueW(nullptr, SE_SHUTDOWN_NAME, &p.Privileges[0].Luid); p.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED; AdjustTokenPrivileges(t, FALSE, &p, 0, nullptr, nullptr); }
     return InitiateShutdownW(nullptr, nullptr, 0, (q == L"redemarrer" ? SHUTDOWN_RESTART : SHUTDOWN_POWEROFF | SHUTDOWN_HYBRID), SHTDN_REASON_FLAG_PLANNED);
 }
-static int Ouvre(const wstring& c, const wstring& a, const wchar_t* verbe = nullptr) { SHELLEXECUTEINFOW s{ sizeof s }; s.fMask = SEE_MASK_FLAG_LOG_USAGE | SEE_MASK_NOASYNC; s.lpVerb = verbe; s.lpFile = c.c_str(); s.lpParameters = a.empty() ? nullptr : a.c_str(); s.nShow = SW_SHOWNORMAL; wstring d = Env(L"USERPROFILE"); if (c.size() < 3 || c[1] != L':') s.lpDirectory = d.c_str(); if (!ShellExecuteExW(&s)) { Journal(L"ouverture refusée (%u) : %s", GetLastError(), c.c_str()); return 1; } return 0; }
+// Les Paramètres de Windows vivent dans l'explorateur : sous Nacre, on ouvre leur équivalent classique.
+static wstring Equivalent(const wstring& c, wstring& a) {
+    if (c.rfind(L"ms-settings:", 0) != 0 || !FindWindowW(L"Nacre.Noyau", L"Nacre")) return c;
+    wstring p = c.substr(12);
+    if (p.rfind(L"network", 0) == 0) a = L"ncpa.cpl"; else if (p.rfind(L"sound", 0) == 0) a = L"mmsys.cpl";
+    else if (p.rfind(L"display", 0) == 0) { a = L"display.dll,ShowAdapterSettings 0"; return L"rundll32.exe"; }
+    return L"control.exe";
+}
+static int Ouvre(const wstring& cible, const wstring& args, const wchar_t* verbe = nullptr) {
+    wstring a = args, c = Equivalent(cible, a); SHELLEXECUTEINFOW s{ sizeof s }; s.fMask = SEE_MASK_FLAG_LOG_USAGE | SEE_MASK_NOASYNC; s.lpVerb = verbe; s.lpFile = c.c_str(); s.lpParameters = a.empty() ? nullptr : a.c_str(); s.nShow = SW_SHOWNORMAL; wstring d = Env(L"USERPROFILE"); if (c.size() < 3 || c[1] != L':') s.lpDirectory = d.c_str(); if (!ShellExecuteExW(&s)) { Journal(L"ouverture refusée (%u) : %s", GetLastError(), c.c_str()); return 1; } return 0; }
 
 // -1 : ce n'est pas une tâche d'outil
 int OutilPrincipal(const vector<wstring>& a) {

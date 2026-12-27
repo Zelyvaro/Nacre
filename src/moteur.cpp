@@ -43,6 +43,8 @@ wstring PoserFichiers() {
 }
 static void Processus(std::initializer_list<const wchar_t*> noms, std::function<void(DWORD)> f) { DWORD moi; ProcessIdToSessionId(GetCurrentProcessId(), &moi); HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); PROCESSENTRY32W p{ sizeof p }; vector<DWORD> v; for (BOOL ok = Process32FirstW(s, &p); ok; ok = Process32NextW(s, &p)) for (auto n : noms) if (!_wcsicmp(p.szExeFile, n)) { DWORD se = ~0u; ProcessIdToSessionId(p.th32ProcessID, &se); if (se == moi) v.push_back(p.th32ProcessID); } CloseHandle(s); for (auto i : v) f(i); }
 static void Finir(DWORD pid) { if (HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, pid)) { TerminateProcess(h, 0); CloseHandle(h); } }
+// ShellHost (panneau rapide de Windows) garde Win + A et Win + P. sihost le relance aussitôt : le raccourci se prend dans l'intervalle.
+void LibererRaccourcis() { Processus({ L"ShellHost.exe" }, [](DWORD pid) { if (HANDLE h = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid)) { TerminateProcess(h, 0); WaitForSingleObject(h, 1000); CloseHandle(h); } }); }
 static void SessionOuverte() { HKEY k; if (!RegCreateKeyExW(HKEY_CURRENT_USER, CLE_NACRE L"\\Session", 0, nullptr, REG_OPTION_VOLATILE, KEY_WRITE, nullptr, &k, nullptr)) RegCloseKey(k); }
 
 bool BasculerVersNacre() {
@@ -50,17 +52,22 @@ bool BasculerVersNacre() {
     Processus({ L"Parure.exe" }, Finir);                                 // deux barres se gêneraient
     if (HWND t = FindWindowW(L"Shell_TrayWnd", nullptr)) {
         DWORD pid; GetWindowThreadProcessId(t, &pid); HANDLE h = OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, FALSE, pid); PostMessageW(t, WM_USER + 436, 0, 0);     // « Quitter l'explorateur », sa sortie normale
-        bool fini = h && WaitForSingleObject(h, 8000) == WAIT_OBJECT_0; if (h) CloseHandle(h);
+        bool fini = h && WaitForSingleObject(h, 5000) == WAIT_OBJECT_0;
+        if (!fini && h && !FindWindowW(L"OperationStatusWindow", nullptr)) {   // sourd à la demande : fermeture ferme, sauf copie en cours
+            Journal(L"bascule : l'explorateur ne répond pas, fermeture ferme"); TerminateProcess(h, 0); fini = WaitForSingleObject(h, 3000) == WAIT_OBJECT_0; Sleep(1200);
+            if (EnMarche()) { CloseHandle(h); return true; }                  // Windows a déjà relancé l'interface inscrite, donc Nacre
+        }
+        if (h) CloseHandle(h);
         if (!fini) { Journal(L"bascule : l'explorateur ne s'est pas fermé"); return false; }
     }
-    Processus({ L"StartMenuExperienceHost.exe", L"SearchHost.exe", L"ShellExperienceHost.exe", L"ShellHost.exe", L"Widgets.exe", L"WidgetBoard.exe" }, Finir); SessionOuverte();
+    Processus({ L"StartMenuExperienceHost.exe", L"SearchHost.exe", L"ShellExperienceHost.exe", L"Widgets.exe", L"WidgetBoard.exe" }, Finir); SessionOuverte();
     wstring l = L"\"" + Cible() + L"\" --garde"; STARTUPINFOW s{ sizeof s }; PROCESS_INFORMATION p{}; if (!CreateProcessW(nullptr, l.data(), nullptr, nullptr, FALSE, CREATE_BREAKAWAY_FROM_JOB, nullptr, nullptr, &s, &p) && !CreateProcessW(nullptr, l.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s, &p)) { ShellExecuteW(nullptr, nullptr, L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL); return false; }
     CloseHandle(p.hThread); CloseHandle(p.hProcess); for (int i = 0; i < 100 && !EnMarche(); i++) Sleep(100); return EnMarche();
 }
 bool ArreterInterface(int code) { HWND n = Noyau(); if (!n) return true; DWORD pid; GetWindowThreadProcessId(n, &pid); HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, pid); PostMessageW(n, WM_APP + 20, code, 0); bool ok = h && WaitForSingleObject(h, 6000) == WAIT_OBJECT_0; if (h) CloseHandle(h); return ok; }
 void BasculerVersWindows() {
     // Lancé alors que Nacre est inscrit comme shell, explorer.exe n'ouvrirait qu'un dossier : on retire d'abord l'inscription.
-    bool remettre = false; wstring av; if (EstShell()) { av = RegLire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); remettre = true; RegEffacer(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); } ArreterInterface(SORTIE_WINDOWS); Sleep(300);
+    bool remettre = false; wstring av; if (EstShell()) { av = RegLire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); remettre = true; RegEffacer(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); } ArreterInterface(SORTIE_WINDOWS); LibererRaccourcis(); Sleep(300);
     wchar_t w[MAX_PATH]; GetWindowsDirectoryW(w, MAX_PATH); wstring l = wstring(w) + L"\\explorer.exe"; STARTUPINFOW s{ sizeof s }; PROCESS_INFORMATION p{}; if (CreateProcessW(l.c_str(), nullptr, nullptr, nullptr, FALSE, CREATE_BREAKAWAY_FROM_JOB, nullptr, nullptr, &s, &p) || CreateProcessW(l.c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s, &p)) { CloseHandle(p.hThread); CloseHandle(p.hProcess); }
     for (int i = 0; i < 100 && !FindWindowW(L"Shell_TrayWnd", nullptr); i++) Sleep(100); Sleep(1500); if (remettre) RegEcrire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell", av);
     // Parure a été fermé à la bascule : l'explorateur ne relance rien en cours de session, on le fait pour lui

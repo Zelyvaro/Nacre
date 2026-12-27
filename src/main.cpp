@@ -4,7 +4,7 @@
 #include <psapi.h>
 
 int OutilPrincipal(const vector<wstring>& a);
-void PhotosPanneaux(const wstring& d, int); bool PhotoBarre(const wstring&); Surface* MenuSurface(); void ClavierBrut(LPARAM);
+void PhotosPanneaux(const wstring& d, int); bool PhotoBarre(const wstring&); Surface* MenuSurface(); void ClavierBrut(LPARAM); void EffacerNacre(bool);
 HWND g_noyau = nullptr; wstring g_majPrete; static UINT g_hook, g_barres; static int g_code = 0;
 
 // ── Fil de l'interface ──
@@ -71,6 +71,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     SetUnhandledExceptionFilter(Chute); int n; LPWSTR* v = CommandLineToArgvW(GetCommandLineW(), &n); vector<wstring> a(v + 1, v + n); LocalFree(v); for (size_t i = 0; i < a.size();) if (a[i] == L"--essai") { g_essai = true; a.erase(a.begin() + i); } else if (a[i] == L"--ecran" && i + 1 < a.size()) { g_ecran = _wtoi(a[i + 1].c_str()); a.erase(a.begin() + i, a.begin() + i + 2); } else i++;
     wstring q = a.empty() ? L"" : a[0]; if (q == L"--garde") return Garde(); OleInitialize(nullptr); R.Lire(); if (q == L"--maj") return MajChercher(false); DessinDebut(); int o = OutilPrincipal(a); if (o >= 0) return o;
     if (q == L"--interface") return Interface(); if (q == L"--windows") { BasculerVersWindows(); return 0; } if (q == L"--nacre") return !BasculerVersNacre(); if (q == L"--maj-poser") { MajPoser(); return 0; } if (q == L"--reglages") return FenetreReglages(a.size() > 1 ? a[1] : L""); if (q == L"--mise-a-jour") return FenetrePose(1); if (q == L"--retirer") return FenetrePose(2);
+    if (q == L"--retirer-tout") { EffacerNacre(true); return 0; }
     if (q == L"--poser") { wstring e = PoserFichiers(); if (!e.empty()) { Journal(L"%s", e.c_str()); return 1; } PoserShell(true); return 0; }
     if (q == L"--photo" && a.size() > 1) { g_essai = true; Noyau(); CatalogueLire(); FenetresRelire(); CreateDirectoryW(a[1].c_str(), nullptr); BarreDebut(); auto attendre = [](int ms) { ULONGLONG t = GetTickCount64(); while (GetTickCount64() - t < (ULONGLONG)ms) { MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m); Sleep(10); } }; attendre(2500); MenuBasculer(); attendre(3500); MenuSurface()->Photo(a[1] + L"\\menu.png"); for (wchar_t c : wstring(L"dis")) MenuSurface()->Car(c); attendre(400); MenuSurface()->Photo(a[1] + L"\\recherche.png"); MenuSurface()->Cacher(false); PhotoBarre(a[1] + L"\\barre.png"); PhotosPanneaux(a[1], 0); return PhotosPose(a[1]); }
     if (q == L"--logo" && a.size() > 1) { struct L_ : Surface { void Peindre(Toile& g) override { float t = L(); g.Plein({ t * .04f, t * .04f, t * .96f, t * .96f }, t * .23f, C(0x0C0E13)); g.Halo(t / 2, t / 2, t * .46f, Fondu(T.acc[1], .22f)); g.Symbole(t / 2, t / 2, t * .60f, 1, .35f); g.Contour({ t * .04f, t * .04f, t * .96f, t * .96f }, t * .23f, C(0xE8ECFF, .14f), std::max(1.f, t * .006f)); } } l; for (int s : { 16, 24, 32, 48, 64, 128, 256, 1024 }) { l.Placer(0, 0, s, s); l.Photo(a[1] + Format(L"\\nacre-%d.png", s)); } return 0; }
