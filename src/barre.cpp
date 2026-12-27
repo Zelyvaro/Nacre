@@ -88,14 +88,14 @@ struct Barre : Surface {
             bool act = false; for (auto& f : a.fen) if (f.h == g_active) act = true;
             float s = Sur(id), k = Anim(id + 400000000, act ? 1.f : 0.f), ap = Anim(id + 600000000, appui == id ? 1.f : 0.f, 30);
             Rf z = Boite(xa, y, c, t);
-            if (tenu > .01f) { Rf q = Boite(xa + 2, y + 4 - 2 * tenu, c - 4, t - 8); g.Ombre(q, ray - 3, 9 * tenu, .34f * tenu); g.Plein(q, ray - 3, Fondu(T.carte, tenu)); }
-            g.Plein(Boite(xa + 2, y + 4 - 2 * tenu, c - 4, t - 8), ray - 3, Fondu(T.plein, std::max({ s, k * .9f, tenu })));
-            float i = ic * (1 + s * .07f - ap * .10f * (1 - tenu) + .10f * tenu), cy = y + t / 2 - 1.5f - 2 * tenu, ff = Anim(-id, !fus.empty() && fus == a.id && Maintenant() - fusDep > .12 ? 1.f : 0.f, 18); if (!fus.empty() && fus == a.id && ff < .99f) bouge = true;
+            float unir = Anim(id + 900000000, tire && prisId == id && !fus.empty() ? 1.f : 0.f, 18); if (tenu > .01f) { float tenu_ = tenu * (1 - unir); Rf q = Boite(xa + 2, y + 4 - 2 * tenu, c - 4, t - 8); g.Ombre(q, ray - 3, 9 * tenu, .34f * tenu_); g.Plein(q, ray - 3, Fondu(T.carte, tenu_)); }
+            g.Plein(Boite(xa + 2, y + 4 - 2 * tenu, c - 4, t - 8), ray - 3, Fondu(T.plein, std::max({ s, k * .9f, tenu }) * (1 - unir)));
+            float i = ic * (1 + s * .07f - ap * .10f * (1 - tenu) + .10f * tenu - .52f * unir), cy = y + t / 2 - 1.5f - 2 * tenu, ff = Anim(-id, !fus.empty() && fus == a.id && Maintenant() - fusDep > .12 ? 1.f : 0.f, 18); if (!fus.empty() && fus == a.id && ff < .99f) bouge = true;
             if (ff > .01f) { float z = ic * (.8f + .42f * ff); Rf q = Boite(xa + c / 2 - z / 2, cy - z / 2, z, z); g.Plein(q, z * .29f, Fondu(T.plein, ff)); g.NacreContour(q, z * .29f, ff, 1.5f); if (a.membres.empty()) i *= 1 - .42f * ff; else i *= 1 + .1f * ff; }
             if (!a.membres.empty()) { float z = i * 1.16f; PeindrePochette(g, Boite(xa + c / 2 - z / 2, cy - z / 2, z, z), a.membres, a.teinte, false, 1, s); }
             else if (g.App(a.source, Boite(xa + c / 2 - i / 2, cy - i / 2, i, i))) {}
             else g.Icone("appli", xa + c / 2, cy, ic * .8f, T.doux);
-            float o = Anim(id + 800000000, a.fen.empty() ? 0.f : 1.f);
+            float o = Anim(id + 800000000, a.fen.empty() ? 0.f : 1.f) * (1 - unir);
             if (o > .01f) {
                 float l = 4 + 12 * k, ly = y + t - 7.5f;
                 if (a.clignote) g.Plein(Boite(xa + c / 2 - 8, ly, 16, 3), 1.5f, T.rouge);
@@ -227,4 +227,5 @@ void PhotosTirer(const wstring& d) {
     if (g_barres.empty()) return; auto& b = *g_barres[0]; R.epingles.clear(); for (auto& a : g_apps) if (R.epingles.size() < 5 && a.id.find(L'!') == wstring::npos) R.epingles.push_back(a.id); for (int i = 0; i < 80; i++) { b.Rendre(); MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m); Sleep(40); } b.Photo(d + L"\\barre-0.png"); auto ordre = [&](const wchar_t* t) { wstring s; for (auto& k : b.casiers) s += (k.ep ? L" *" : L" ") + NomDe(k.gr); Journal(L"%s :%s", t, s.c_str()); }; ordre(L"avant"); if (b.casiers.size() < 4) return;
     auto aller = [&](int de, float vers, const wchar_t* f) { auto k = b.casiers[de]; auto z = std::find_if(b.zones.begin(), b.zones.end(), [&](auto& z) { return z.id == k.id; }); auto g = z->glisse; float x0 = k.x + k.c / 2; for (int i = 0; i <= 30; i++) { float x = x0 + (vers - x0) * i / 30; b.souris = { (LONG)(x * b.ech), (LONG)(30 * b.ech) }; b.appui = b.survol = k.id; g(x, 30); b.dernier = Maintenant() - .016; b.Rendre(); } if (f) b.PhotoTelle(d + f); b.appui = 0; b.Message_Relache(); b.tire = false; b.prisId = 0; b.survol = 0; b.Photo(d + L"\\barre-fin.png"); };
     int n = (int)b.casiers.size(); aller(0, b.casiers[2].x + b.casiers[2].c / 2 + 6, L"\\barre-tenue.png"); ordre(L"première vers la troisième"); aller(n - 1, b.casiers[1].x + b.casiers[1].c / 2, nullptr); ordre(L"dernière vers la deuxième"); aller(1, b.casiers[0].x + b.casiers[0].c / 2 - 2, nullptr); ordre(L"deuxième vers la première");
+    { auto k = b.casiers[0]; auto c = b.casiers[1]; auto z = std::find_if(b.zones.begin(), b.zones.end(), [&](auto& z) { return z.id == k.id; }); auto g = z->glisse; for (int i = 0; i <= 90; i++) { float x = k.x + k.c / 2 + (c.x - k.x) * std::min(1.f, i / 30.f); b.souris = { (LONG)(x * b.ech), (LONG)(30 * b.ech) }; b.appui = b.survol = k.id; g(x, 30); b.dernier = Maintenant() - .016; b.Rendre(); Sleep(12); } b.PhotoTelle(d + L"\\barre-dossier.png"); Journal(L"dossier proposé : %s, prêt : %d", b.fus.c_str(), b.Armee()); }
 }
