@@ -238,8 +238,9 @@ void BureauRefaire() {
     SetWindowPos(g_bureau, HWND_BOTTOM, g_tout.left, g_tout.top, g_tout.right - g_tout.left, g_tout.bottom - g_tout.top, SWP_NOACTIVATE | SWP_SHOWWINDOW); Fonds(); BureauRelire();
 }
 void BureauDebut() {
-    WNDCLASSW c{}; c.style = CS_DBLCLKS; c.lpfnWndProc = Proc; c.hInstance = GetModuleHandleW(nullptr); c.hCursor = LoadCursorW(nullptr, IDC_ARROW); c.lpszClassName = g_essai ? L"Nacre.Bureau" : L"Progman"; RegisterClassW(&c);
-    g_bureau = CreateWindowExW(WS_EX_TOOLWINDOW | (g_essai ? WS_EX_NOACTIVATE : 0), c.lpszClassName, g_essai ? L"" : L"Program Manager", WS_POPUP | WS_CLIPCHILDREN, 0, 0, 1, 1, nullptr, nullptr, c.hInstance, nullptr);
+    WNDCLASSW c{}; c.style = CS_DBLCLKS; c.lpfnWndProc = Proc; c.hInstance = GetModuleHandleW(nullptr); c.hCursor = LoadCursorW(nullptr, IDC_ARROW); c.lpszClassName = L"Nacre.Bureau";   // pas « Progman » : l'explorateur en coulisse renoncerait à être le bureau
+    RegisterClassW(&c);
+    g_bureau = CreateWindowExW(WS_EX_TOOLWINDOW | (g_essai ? WS_EX_NOACTIVATE : 0), c.lpszClassName, g_essai ? L"essai" : L"Nacre", WS_POPUP | WS_CLIPCHILDREN, 0, 0, 1, 1, nullptr, nullptr, c.hInstance, nullptr);
     if (!g_essai) CoquilleDebut();
     RegisterDragDrop(g_bureau, &g_depot); BureauRefaire();
     for (auto& d : Dossiers()) std::thread([d] { HANDLE h = FindFirstChangeNotificationW(d.c_str(), FALSE, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_ATTRIBUTES); if (h == INVALID_HANDLE_VALUE) return; while (WaitForSingleObject(h, INFINITE) == WAIT_OBJECT_0) { Sleep(150); FindNextChangeNotification(h); DansInterface([] { BureauRelire(); }); } }).detach();

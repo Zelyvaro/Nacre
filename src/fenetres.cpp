@@ -41,7 +41,7 @@ bool FenetreValable(HWND h) {
     if (Voilee(h)) return false;
     wchar_t c[64]; GetClassNameW(h, c, 64);
     if (!wcsncmp(c, L"Nacre.", 6)) return !wcscmp(c, L"Nacre.Surface") && GetWindowTextLengthW(h) && (ex & WS_EX_APPWINDOW);
-    if (!wcscmp(c, L"Windows.UI.Core.CoreWindow") || !wcscmp(c, L"Progman") || !wcscmp(c, L"WorkerW")) return false;
+    if (!wcscmp(c, L"Windows.UI.Core.CoreWindow") || !wcscmp(c, L"Nacre.Bureau") || !wcscmp(c, L"Progman") || !wcscmp(c, L"WorkerW")) return false;
     return GetWindowTextLengthW(h) > 0;
 }
 static wstring CleDe(HWND h) {

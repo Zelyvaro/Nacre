@@ -127,6 +127,7 @@ void VoletBasculer(int x) { auto v = Unique<Controle>(); if (v->visible) { v->Ca
 
 // ── Calendrier et notifications ──
 struct Calendrier : Volet {
+    const wchar_t* Nom() override { return L"Calendrier Nacre"; }
     int mois = 0, an = 0; float defil = 0, cible = 0;
     static constexpr float W0 = 372, H0 = 404;
     float HautAvis() const { return g_avis.empty() ? 0 : std::min(4, (int)g_avis.size()) * 78.f + 46; }
@@ -170,7 +171,8 @@ struct Calendrier : Volet {
     }
 };
 void CalendrierSuivre() { auto v = Unique<Calendrier>(); if (v->visible) { v->Poser(v->X + v->W / 2, v->W0, v->H0 + v->HautAvis()); v->Redessiner(); } }
-void CalendrierBasculer(int x) { auto v = Unique<Calendrier>(); if (v->visible) { v->Cacher(); return; } if (!v->Rouvrir()) return; FermerPanneaux(); AvisLire(); v->Ouvrir_(x); BarreMontrer(true); }
+static void AvisRanger();
+void CalendrierBasculer(int x) { auto v = Unique<Calendrier>(); if (v->visible) { v->Cacher(); return; } if (!v->Rouvrir()) return; FermerPanneaux(); AvisRanger(); AvisLire(); v->Ouvrir_(x); BarreMontrer(true); }
 
 // ── Icônes de notification ──
 struct PlateauV : Volet {
@@ -258,9 +260,10 @@ struct AvisV : Surface {
         Ajouter(1, p, [this] { Cacher(); if (clic) clic(); }); Rf c = Boite(p.right - 38, p.top + 10, 28, 28); g.Plein(c, 9, Fondu(T.plein, Sur(2))); g.Icone("croix", c.left + 14, c.top + 14, 13, T.doux, 2.2f); Ajouter(2, c, [this] { Cacher(); });
     }
 };
+static AvisV* g_bulle = nullptr; static void AvisRanger() { if (g_bulle && g_bulle->visible) g_bulle->Cacher(); }      // le calendrier la montre déjà
 void Avis_(const wstring& app, const wstring& titre, const wstring& texte, const wstring& source, Fn clic) {
     auto m = Moniteurs()[0]; if (!R.avis || PleinEcran(m.h)) return;          // jamais par-dessus un jeu
-    static AvisV* s = nullptr; if (!s) { s = new AvisV; s->Creer(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE); }
+    auto& s = g_bulle; if (Unique<Calendrier>()->visible) return; if (!s) { s = new AvisV; s->Creer(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE); }
     s->app = app; s->titre = titre; s->texte = texte; s->source = source; s->clic = clic; s->ech = m.ech; int w = (int)((370 + 2 * MG) * m.ech), h = (int)((90 + 2 * MG) * m.ech);
     s->Placer(m.r.right - w + (int)((MG - 8) * m.ech), AncreMenu(m).bottom - h + (int)((MG - 4) * m.ech), w, h); if (s->visible) { s->propre = true; s->Redessiner(); } else s->Montrer(false); s->Bientot(6000);
 }

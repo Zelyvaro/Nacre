@@ -57,7 +57,7 @@ $p = Start-Process $pose '--nacre' -PassThru; [void]$p.WaitForExit(40000); Voir 
 Start-Sleep 6; Image '1-nacre'
 Voir "explorateur fermé" (-not (Get-Process explorer -ErrorAction SilentlyContinue))
 $q = [uint32]0; [void][U]::GetWindowThreadProcessId([U]::FindWindowW('Shell_TrayWnd', $rien), [ref]$q); Voir 'barre tenue par Nacre' ((Get-Process -Id $q -ErrorAction SilentlyContinue).Name -eq 'Nacre')
-[void][U]::GetWindowThreadProcessId([U]::GetShellWindow(), [ref]$q); Voir 'bureau tenu par Nacre' ((Get-Process -Id $q -ErrorAction SilentlyContinue).Name -eq 'Nacre' -and [U]::FindWindowW('Progman', $rien) -ne [IntPtr]::Zero); Voir 'barre visible' (Visible 'Barre Nacre')
+[void][U]::GetWindowThreadProcessId([U]::GetShellWindow(), [ref]$q); Voir 'bureau tenu par Nacre' ((Get-Process -Id $q -ErrorAction SilentlyContinue).Name -eq 'Nacre' -and [U]::FindWindowW('Nacre.Bureau', $rien) -ne [IntPtr]::Zero); Voir 'barre visible' (Visible 'Barre Nacre')
 
 # ── Usage ──
 Touches 0x5B; Voir 'touche Windows ouvre le menu' (Attendre { Visible 'Menu Nacre' } 4); Start-Sleep 2; Image '2-menu'
@@ -142,7 +142,7 @@ foreach ($t in $args) { $x = New-Object Windows.Data.Xml.Dom.XmlDocument; $x.Loa
 '@ | Set-Content "$w\avis.ps1" -Encoding utf8BOM
 Get-Service WpnService, WpnUserService* -ErrorAction SilentlyContinue | Where-Object Status -ne 'Running' | ForEach-Object { Set-Service $_.Name -StartupType Manual -ErrorAction SilentlyContinue; Start-Service $_.Name -ErrorAction SilentlyContinue }
 function Avis { Dire "INFO  $((& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$w\avis.ps1" @args 2>&1) -join ' | ')"; Start-Sleep 5 }
-function Calendrier($photo) { Touches 0x5B, 0x4E; [void](Attendre { Visible 'Nacre' } 3); Start-Sleep 1; Image $photo; $r = New-Object U+R; [void][U]::GetWindowRect([U]::FindWindowW('Nacre.Surface', 'Nacre'), [ref]$r); $r }
+function Calendrier($photo) { Touches 0x5B, 0x4E; [void](Attendre { Visible 'Calendrier Nacre' } 3); Start-Sleep 1; Image $photo; $r = New-Object U+R; [void][U]::GetWindowRect([U]::FindWindowW('Nacre.Surface', 'Calendrier Nacre'), [ref]$r); $r }
 $jr = "$env:LOCALAPPDATA\Nacre\journal.txt"; $r = Calendrier '36-sans-avis'; $vide = $r.B - $r.T; Touches 0x1B; Start-Sleep 1
 Avis 'Premiere' 'Deuxieme'; $r = Calendrier '37-avis'; Voir 'les notifications arrivent' (($r.B - $r.T) -gt $vide + 100) "$vide puis $($r.B - $r.T)"
 Clic ($r.Ri - 94) ($r.T + 56); Start-Sleep 2; Image '38-tout-efface'; Voir 'tout effacer vide la liste' (Select-String -Path $jr -Pattern 'notifications : \d+ effacées' -Quiet) "$((Select-String -Path $jr -Pattern 'notifications : ').Line | Select-Object -Last 1)"; Touches 0x1B; Start-Sleep 2

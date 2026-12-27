@@ -54,10 +54,10 @@ int HoteApplis() {
         }
     });
     if (!p) { Journal(L"coulisse : explorer.exe refuse de démarrer"); return 1; } bool ok = WaitForSingleObject(pret, 0) == WAIT_OBJECT_0; Journal(L"coulisse : %s en %d ms", ok ? L"prête" : L"en échec", (int)(GetTickCount64() - t0));
-    if (inter) PostMessageW(inter, PLACE, 0, 0); g_bougee = false; SetTimer(g_poste, 1, 1000, nullptr); ULONGLONG vue = GetTickCount64(); bool fin = !ok;
+    if (inter) PostMessageW(inter, PLACE, 0, 0); g_bougee = false; SetTimer(g_poste, 1, 1000, nullptr); ULONGLONG vue = GetTickCount64(); bool fin = !ok; int tours = 0;
     while (!fin) {
         if (MsgWaitForMultipleObjects(1, &p, FALSE, INFINITE, QS_ALLINPUT) == WAIT_OBJECT_0) break; MSG m;
-        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) fin = true; else if (m.message == WM_TIMER) { CacherBarres(); if (g_bougee) { g_bougee = false; if (HWND i = Poste(L"Nacre.Poste")) PostMessageW(i, PLACE, 0, 0); } if (AppOuverte()) vue = GetTickCount64(); else if (GetTickCount64() - vue > 60000) fin = true; } else DispatchMessageW(&m); }
+        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) fin = true; else if (m.message == WM_TIMER) { CacherBarres(); if (g_bougee || ++tours < 8) { g_bougee = false; if (HWND i = Poste(L"Nacre.Poste")) PostMessageW(i, PLACE, 0, 0); } if (AppOuverte()) vue = GetTickCount64(); else if (GetTickCount64() - vue > 60000) fin = true; } else DispatchMessageW(&m); }
     }
     ResetEvent(pret); ExplorateurQuitter(p, g_expl); CloseHandle(p); return !ok;
 }
