@@ -12,7 +12,7 @@ void LancerApp(const wstring& id);
 
 // ── Fenêtres ouvertes ──
 struct Fen { HWND h; wstring titre, cle; HMONITOR mon; bool mini; };
-struct Groupe { wstring cle, nom, source, id; vector<Fen> fen; bool epingle = false, clignote = false; };
+struct Groupe { wstring cle, nom, source, id; vector<Fen> fen; bool epingle = false, clignote = false; vector<wstring> membres = {}; int teinte = 0; };   // membres : sources des icônes d'un dossier
 extern vector<Fen> g_fen;                        // la plus récente en premier
 extern HWND g_active;
 void FenetresRelire();
@@ -28,6 +28,7 @@ void RangerTouche(UINT vk, bool maj);
 void BarreDebut();
 void BarresRefaire();                            // écrans ou réglages changés
 void BarresRedessiner();
+void BarrePochette(const wstring& cle);          // ouvre un dossier de la barre
 RECT AncreMenu(const Moniteur& m);               // zone libre au-dessus de la barre
 void BarreMontrer(bool force);                   // barre rangée ou jeu : la faire revenir
 bool PanneauOuvert();

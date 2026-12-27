@@ -1,5 +1,5 @@
 // Le menu : recherche, apps épinglées, toutes les apps, calcul et commandes.
-#include "interface.h"
+#include "pochettes.h"
 
 // ── Calculatrice de la recherche ──
 struct Calcul {
@@ -30,6 +30,8 @@ struct Resultat { const char* icone; wstring source, nom, note; Fn action, droit
 
 struct Menu : Surface {
     Moniteur m; wstring texte; int choix = 0; float defil = 0, cible = 0, haut = 0; vector<Resultat> res; bool toutSel = false;
+    // glisser une app : ranger, former un dossier, ou poser dans la barre
+    struct { wstring cle, fus; bool ep = false, tire = false, mien = false; float x = 0, y = 0; double dep = 0; } pr; vector<std::pair<wstring, Rf>> ep_; float gx = 0, gy = 0, gc = 0, hautZ = 0, basZ = 0;
     static constexpr float LARG = 640, HAUT = 660, MG = 26;
     const wchar_t* Nom() override { return L"Menu Nacre"; }
 
@@ -48,7 +50,7 @@ struct Menu : Surface {
             if (p != GetCurrentProcessId()) Cacher();
         });
     }
-    void Ferme() override { res.clear(); }
+    void Ferme() override { res.clear(); if (pr.tire) FantomeCacher(); pr = {}; }
 
     void Chercher() {
         res.clear(); if (texte.empty()) return;
@@ -79,21 +81,44 @@ struct Menu : Surface {
             Ouvrir(L"https://www.google.com/search?q=" + Utf16(u)); } });
     }
     void MenuDe(const wstring& id) {
-        POINT p; GetCursorPos(&p); bool la = std::find(R.epingles.begin(), R.epingles.end(), id) != R.epingles.end();
+        POINT p; GetCursorPos(&p); bool la = Epinglee(id);
         MenuPetit(p.x, p.y, {
             { "lecture", L"Ouvrir", [id] { LancerApp(id); FermerPanneaux(); } },
             { "cadenas", L"Ouvrir en administrateur", [id] { FermerPanneaux(); Outil(L"--admin \"shell:AppsFolder\\" + id + L"\""); } },
-            { "epingle", la ? L"Détacher" : L"Épingler", [id, la, this] { if (la) R.epingles.erase(std::find(R.epingles.begin(), R.epingles.end(), id)); else R.epingles.push_back(id); R.Ecrire(); BarresRedessiner(); Redessiner(); } },
+            { "epingle", la ? L"Détacher" : L"Épingler", [id, la, this] { if (la) Desepingler(id); else { R.epingles.push_back(id); R.Ecrire(); } BarresRedessiner(); Redessiner(); } },
         });
     }
     void Faire(Fn f) { Cacher(); if (f) f(); }
 
-    void Case(Toile& g, int id, Rf r, const App& a) {
-        float s = Sur(id), i = 38 * (1 + .06f * s), cx = (r.left + r.right) / 2;
-        g.Plein({ r.left + 3, r.top + 2, r.right - 3, r.bottom - 2 }, 14, Fondu(T.plein, s));
-        if (g.App(a.Source(), Boite(cx - i / 2, r.top + 32 - i / 2, i, i))) {} else g.Icone("appli", cx, r.top + 32, 28, T.doux);
-        g.Texte(a.nom, { r.left + 6, r.top + 57, r.right - 6, r.top + 90 }, 12.f, 400, T.texte, Centre, true);
-        wstring n = a.id; Ajouter(id, r, [this, n] { Faire([n] { LancerApp(n); }); }, [this, n] { MenuDe(n); });
+    bool Arme() const { return !pr.fus.empty() && Maintenant() - pr.dep > .2; }
+    int Place(float x, float y, wstring& f) { f.clear(); if (ep_.empty() || y < std::max(hautZ, gy - 20) || y > std::min(basZ, gy + ((ep_.size() + 5) / 6) * 94 + 10)) return -1; int c = std::clamp((int)((x - gx) / gc), 0, 5), l = std::max(0, (int)((y - gy) / 94)), i = std::min(l * 6 + c, (int)ep_.size() - 1); auto& k = ep_[i]; if (k.first != pr.cle && fabsf(x - (gx + (i % 6 + .5f) * gc)) < 22 && fabsf(y - (gy + (i / 6) * 94 + 32)) < 22) f = k.first; return i; }
+    void Tirer(const wstring& c, bool ep, float x, float y) {
+        if (pr.cle != c) { pr = {}; pr.cle = c; pr.ep = ep; pr.x = x; pr.y = y; return; } if (!pr.tire && hypotf(x - pr.x, y - pr.y) < 8) return;
+        if (!pr.tire) { pr.tire = true; FantomeMontrer({ EstPochette(c) ? c : L"app:" + c }, 1); } FantomeSuivre(); wstring f; int i = Place(x, y, f); if (EstPochette(c)) f.clear(); if (f != pr.fus) { pr.fus = f; pr.dep = Maintenant(); }
+        POINT s; GetCursorPos(&s); if (!EstPochette(c)) BarreViser(s); if (!f.empty() || i < 0 || !pr.ep) return;
+        // on range en direct ; les épinglées introuvables gardent leur place
+        auto a = std::find(R.epingles.begin(), R.epingles.end(), c), b = std::find(R.epingles.begin(), R.epingles.end(), ep_[i].first); if (a == R.epingles.end() || b == R.epingles.end() || a == b) return; int o = (int)(b - R.epingles.begin()); wstring e = *a; R.epingles.erase(a); R.epingles.insert(R.epingles.begin() + o, e); BarresRedessiner();
+    }
+    void Relache() {
+        if (!pr.tire) { pr = {}; return; } FantomeCacher(); POINT s; GetCursorPos(&s); wstring c = pr.cle; float x = (s.x - X) / ech, y = (s.y - Y) / ech; bool po = EstPochette(c), dans = x > MG && x < L() - MG && y > MG && y < Ha() - MG; if (po || dans || !BarreDeposer(s, c, L"")) { if (!po) MenuDeposer(s, c, L""); BarreViser({ -30000, -30000 }); } R.Ecrire(); PochettesChange(); Plus_tard(30, [this] { pr = {}; Redessiner(); });
+    }
+    bool Deposer(POINT s, const wstring& c, const wstring& de) {
+        if (!visible) return false; wstring f; float x = (s.x - X) / ech, y = (s.y - Y) / ech; int i = x > MG && x < L() - MG ? Place(x, y, f) : -1; if (i < 0) return false; bool arme = !f.empty() && f != de && (Arme() ? pr.fus == f : !de.empty()); wstring ici = ep_[i].first;
+        if (arme && f != c) PochetteReunir(L'm', f, { c }); else if (!pr.ep && f != de) EpinglerA(c, de, (int)(std::find(R.epingles.begin(), R.epingles.end(), ici) - R.epingles.begin())); return true;
+    }
+    LRESULT Message(UINT ms, WPARAM, LPARAM, bool&) override { if (ms == WM_LBUTTONUP) Relache(); return 0; }
+
+    void Case(Toile& g, int id, Rf r, const App& a, bool ep) {
+        float s = Sur(id), cx = (r.left + r.right) / 2, ff = ep ? Anim(-id, pr.tire && pr.fus == a.id && Maintenant() - pr.dep > .12 ? 1.f : 0.f, 18) : 0, i = 38 * (1 + .06f * s) * (1 - .45f * ff), al = pr.tire && pr.ep == ep && pr.cle == a.id ? .22f : 1; if (pr.tire && pr.fus == a.id) bouge = true;
+        g.Plein({ r.left + 3, r.top + 2, r.right - 3, r.bottom - 2 }, 14, Fondu(T.plein, pr.tire ? 0 : s)); if (ff > .01f) { float z = 38 * (.8f + .42f * ff); Rf q = Boite(cx - z / 2, r.top + 32 - z / 2, z, z); g.Plein(q, z * .29f, Fondu(T.plein, ff)); g.NacreContour(q, z * .29f, ff, 1.5f); }
+        if (g.App(a.Source(), Boite(cx - i / 2, r.top + 32 - i / 2, i, i), al)) {} else g.Icone("appli", cx, r.top + 32, 28, T.doux);
+        g.Texte(a.nom, { r.left + 6, r.top + 57, r.right - 6, r.top + 90 }, 12.f, 400, Fondu(T.texte, al), Centre, true);
+        wstring n = a.id; Ajouter(id, r, [this, n] { if (!pr.tire) Faire([n] { LancerApp(n); }); }, [this, n] { MenuDe(n); }); zones.back().glisse = [this, n, ep](float x, float y) { Tirer(n, ep, x, y); };
+    }
+    void CasePoch(Toile& g, int id, Rf r, const Pochette& p) {
+        float s = Sur(id), cx = (r.left + r.right) / 2; wstring k = p.Cle(); float ff = Anim(-id, pr.tire && pr.fus == k ? 1.f : 0.f, 18), i = 44 * (1 + .05f * s + .1f * ff), al = pr.tire && pr.cle == k ? .22f : 1; g.Plein({ r.left + 3, r.top + 2, r.right - 3, r.bottom - 2 }, 14, Fondu(T.plein, pr.tire ? 0 : s)); Rf q = Boite(cx - i / 2, r.top + 32 - i / 2, i, i);
+        PeindrePochette(g, q, PochetteSources(p), p.teinte, false, al, s); if (ff > .01f) g.NacreContour(q, i * .29f, ff, 1.6f); g.Texte(p.nom, { r.left + 6, r.top + 57, r.right - 6, r.top + 90 }, 12.f, 600, Fondu(T.texte, al), Centre, true); POINT a = Ecran(q.left, q.top), b = Ecran(q.right, q.bottom); RECT o{ a.x, a.y, b.x, b.y };
+        Ajouter(id, r, [this, k, o] { if (!pr.tire) PochetteOuvrir(k, o, false); }, [k, o] { POINT c; GetCursorPos(&c); PochetteMenu(k, c.x, c.y, o, false); }); zones.back().glisse = [this, k](float x, float y) { Tirer(k, true, x, y); };
     }
     void Peindre(Toile& g) override {
         Rf p{ MG, MG, L() - MG, Ha() - MG }; g.Panneau(p, 24);
@@ -115,16 +140,20 @@ struct Menu : Surface {
         float yy = y - defil, y0 = yy;
         if (texte.empty()) {
             float cw = w / 6;
-            vector<const App*> ep; for (auto& e : R.epingles) if (auto a = AppParId(e)) ep.push_back(a);
+            ep_.clear(); hautZ = y; basZ = bas; gx = x; gc = cw; for (auto& e : R.epingles) if (EstPochette(e) ? PochetteDe(e) && !PochetteMembres(*PochetteDe(e)).empty() : AppParId(e) != nullptr) ep_.push_back({ e, {} });
             int n = 0;
             auto grille = [&](const vector<const App*>& l, int base) {
                 for (size_t i = 0; i < l.size(); i++) {
                     Rf r = Boite(x + (i % 6) * cw, yy + (i / 6) * 94, cw, 94);
-                    if (r.bottom > y - 90 && r.top < bas + 90) Case(g, base + (int)i, r, *l[i]);
+                    if (r.bottom > y - 90 && r.top < bas + 90) Case(g, base + (int)i, r, *l[i], false);
                 }
                 yy += ((l.size() + 5) / 6) * 94;
             };
-            if (!ep.empty()) { g.Texte(L"Épinglées", Boite(x + 6, yy, 300, 28), 13, 600, T.doux); yy += 32; grille(ep, 2000); yy += 14; }
+            if (!ep_.empty()) {
+                g.Texte(L"Épinglées", Boite(x + 6, yy, 300, 28), 13, 600, T.doux); yy += 32; gy = yy;
+                for (size_t i = 0; i < ep_.size(); i++) { int id = 1000000 + (int)(Empreinte(ep_[i].first) % 100000000); Rf r = Boite(x + (Anim(-id - 200000000, (float)(i % 6), 18)) * cw, yy + Anim(-id - 400000000, (float)(i / 6), 18) * 94, cw, 94); ep_[i].second = r; if (r.bottom <= y - 90 || r.top >= bas + 90) continue; if (auto p = PochetteDe(ep_[i].first)) CasePoch(g, id, r, *p); else Case(g, id, r, *AppParId(ep_[i].first), true); }
+                yy += ((ep_.size() + 5) / 6) * 94 + 14;
+            }
             wchar_t lettre = 0; vector<const App*> tas;
             auto vider = [&] {
                 if (tas.empty()) return;
@@ -191,3 +220,4 @@ void MenuBasculer(const wstring& t) {
     FermerPanneaux(); g_menu->Ouvrir_(t); BarreMontrer(true);
 }
 Surface* MenuSurface() { return g_menu; }
+bool MenuDeposer(POINT p, const wstring& id, const wstring& de) { return g_menu && g_menu->Deposer(p, id, de); }

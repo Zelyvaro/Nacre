@@ -1,4 +1,5 @@
 // Tâches courtes, chacune dans son propre processus : le shell de Windows et ses extensions ne restent jamais en mémoire.
+#include "pochettes.h"
 #include "interface.h"
 #include "dialogue.h"
 #include "pose.h"
@@ -117,9 +118,10 @@ static vector<Entree> LireMenu(HMENU k, int* choix) {
 }
 static int Menu(const vector<wstring>& v, int x, int y, HWND retour) {
     Sombre(); Fil(); HWND h = Hote(); auto m = MenuDe(v, h); if (!m) return 1; m.As(&g_m2); m.As(&g_m3); HMENU k = CreatePopupMenu(); m->QueryContextMenu(k, 0, 1, 0x7000, CMF_NORMAL | CMF_EXPLORE | (GetKeyState(VK_SHIFT) < 0 ? CMF_EXTENDEDVERBS : 0)); int c = 0; auto e = LireMenu(k, &c);
-    if (v.size() == 1 && v[0][0] != L':') { e.push_back({ nullptr, L"", {} }); e.push_back({ "crayon", L"Renommer", [&c] { c = 0x7100; } }); } if (e.empty()) return 1;
+    if (v.size() == 1 && v[0][0] != L':') { e.push_back({ nullptr, L"", {} }); e.push_back({ "crayon", L"Renommer", [&c] { c = 0x7100; } }); } else if (v.size() > 1 && !retour) { e.push_back({ nullptr, L"", {} }); e.push_back({ "grille", L"Regrouper", [&c] { c = 0x7101; } }); } if (e.empty()) return 1;
     MenuPetit(x, y, e); auto s = MenuPetitSurface(); MSG g; while ((s->visible || s->phase) && GetMessageW(&g, nullptr, 0, 0) > 0) { TranslateMessage(&g); DispatchMessageW(&g); }
     wchar_t vb[64] = L""; if (c > 0 && c < 0x7000) m->GetCommandString(c - 1, GCS_VERBW, nullptr, (LPSTR)vb, 64);
+    if (c == 0x7101) { if (HWND b = FindWindowW(L"Progman", nullptr)) PostMessageW(b, WM_APP + 6, 0, 0); return 0; }
     if (c == 0x7100 || !_wcsicmp(vb, L"rename")) { HWND b = retour ? retour : FindWindowW(L"Progman", nullptr); if (b) { AllowSetForegroundWindow(ASFW_ANY); PostMessageW(b, WM_APP + 5, 0, 0); } }
     else if (!_wcsicmp(vb, L"properties") && v.size() == 1 && Existe(v[0])) return Proprietes(v[0]); else if (!_wcsicmp(vb, L"delete")) return Operation(2, v, L""); else if (!_wcsicmp(vb, L"cut") || !_wcsicmp(vb, L"copy")) CopierFichiers(v, !_wcsicmp(vb, L"cut"));
     else if (c > 0) { ShowWindow(h, SW_SHOW); SetForegroundWindow(h); CMINVOKECOMMANDINFOEX i{ sizeof i }; i.fMask = CMIC_MASK_UNICODE | CMIC_MASK_PTINVOKE | CMIC_MASK_NOASYNC; i.hwnd = h; i.lpVerb = MAKEINTRESOURCEA(c - 1); i.lpVerbW = MAKEINTRESOURCEW(c - 1); i.nShow = SW_SHOWNORMAL; i.ptInvoke = { x, y }; m->InvokeCommand((CMINVOKECOMMANDINFO*)&i); // certaines extensions ouvrent leurs fenêtres dans ce processus : on les attend
@@ -187,6 +189,9 @@ int OutilPrincipal(const vector<wstring>& a) {
     if (q == L"--admin") return Ouvre(arg(1), L"", L"runas"); if (q == L"--executer") { wstring l = GetCommandLineW(); size_t p = l.find(L"--executer "); l = l.substr(p + 11); size_t e = l.rfind(L" --essai"); if (e != wstring::npos) l.resize(e); wchar_t b[2048]; wcsncpy_s(b, l.c_str(), _TRUNCATE); if (Existe(l)) return Ouvre(l, L""); wstring r = PathGetArgsW(b); PathRemoveArgsW(b); PathUnquoteSpacesW(b); return Ouvre(b, r); }
     if (q == L"--fichiers") { Fil(); return FenetreFichiers(arg(1), arg(2)); } if (q == L"--reprendre") return Reprendre((HWND)_wcstoui64(arg(1).c_str(), nullptr, 10)); if (q == L"--proprietes") return Proprietes(arg(1));
     if (q == L"--effacer") return Operation(3, ListeDe(arg(1), true), L""); if (q == L"--extraire") return Operation(4, { arg(1) }, arg(2)); if (q == L"--compresser") return Operation(5, ListeDe(arg(1), true), arg(2));
+    if (q == L"--genres") {                       // le genre de chaque icône du bureau : il faut suivre les raccourcis
+        wstring s; for (auto& f : ListeDe(arg(1), true)) { DWORD t = GetFileAttributesW(f.c_str()); if (t == INVALID_FILE_ATTRIBUTES || (t & FILE_ATTRIBUTE_DIRECTORY)) continue; wstring c = f, n = NomDe(f), b = Bas(n); if (b.size() > 4 && b.substr(b.size() - 4) == L".lnk") { n.resize(n.size() - 4); ComPtr<IShellLinkW> l; ComPtr<IPersistFile> p; wchar_t z[MAX_PATH] = L""; if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&l))) && SUCCEEDED(l.As(&p)) && SUCCEEDED(p->Load(f.c_str(), STGM_READ)) && l->GetPath(z, MAX_PATH, nullptr, 0) == S_OK && *z) { DWORD a = GetFileAttributesW(z); if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) continue; c = z; } } s += GenreDe(n, c) + L"\t" + f + L"\n"; }
+        EcrireFichier(Donnees() + L"\\genres.txt", Utf8(s)); PostMessageW((HWND)_wcstoui64(arg(2).c_str(), nullptr, 10), WM_APP + 7, 0, 0); return 0; }
     if (q == L"--montrer" && R.fichiers) { Fil(); return FenetreFichiers(DossierDe(arg(1)), arg(1)); }
     if (q == L"--montrer") { PIDLIST_ABSOLUTE p = ILCreateFromPathW(arg(1).c_str()); HRESULT h = p ? SHOpenFolderAndSelectItems(p, 0, nullptr, 0) : E_FAIL; if (FAILED(h)) return Ouvre(DossierDe(arg(1)), L""); ILFree(p); return 0; }
     if (q == L"--menu") return Menu(ListeDe(arg(1), true), _wtoi(arg(2).c_str()), _wtoi(arg(3).c_str()), (HWND)_wcstoui64(arg(4).c_str(), nullptr, 10)); if (q == L"--coller") return Coller(); if (q == L"--copier") { CopierFichiers(ListeDe(arg(1), true), false); return 0; } if (q == L"--jeter") return Operation(2, ListeDe(arg(1), true), L""); if (q == L"--deposer") return Operation(arg(1) == L"copier" ? 0 : 1, ListeDe(arg(2), true), arg(3));

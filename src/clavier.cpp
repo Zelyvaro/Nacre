@@ -68,7 +68,7 @@ void ClavierRaccourci(int id) {
     case K_HAUT: RangerTouche(VK_UP, false); break; case K_BAS: RangerTouche(VK_DOWN, false); break;
     case K_GAUCHE: RangerTouche(VK_LEFT, false); break; case K_DROITE: RangerTouche(VK_RIGHT, false); break;
     case K_MGAUCHE: RangerTouche(VK_LEFT, true); break; case K_MDROITE: RangerTouche(VK_RIGHT, true); break;
-    default: if (id > K_CHIFFRE && id < K_CHIFFRE + 10) { auto g = Groupes(); size_t i = id - K_CHIFFRE - 1; if (i < g.size()) { if (g[i].fen.empty()) LancerApp(g[i].id); else Basculer(g[i].fen[0].h); } }
+    default: if (id > K_CHIFFRE && id < K_CHIFFRE + 10) { auto g = Groupes(); size_t i = id - K_CHIFFRE - 1; if (i < g.size()) { if (!g[i].membres.empty()) BarrePochette(g[i].id); else if (g[i].fen.empty()) LancerApp(g[i].id); else Basculer(g[i].fen[0].h); } }
     }
 }
 void CaptureEcran() { Outil(L"--capture"); }

@@ -17,6 +17,9 @@ public static class U {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
   [DllImport("user32.dll")] public static extern IntPtr LoadIconW(IntPtr i, IntPtr n);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr h, StringBuilder b, int n);
@@ -46,6 +49,7 @@ $coul = Couleurs
 $p = Start-Process $exe '--photo', "$dos\photos", '--essai' -PassThru; if (-not $p.WaitForExit(60000)) { $p.Kill() }
 Start-Process $exe '--catalogue' -Wait; $p = Start-Process $exe '--poser' -PassThru -Wait
 Voir 'installation' ($p.ExitCode -eq 0 -and (Test-Path $pose)); Voir 'ouverture de session confiée à Nacre' ((Get-ItemProperty $logon -ErrorAction SilentlyContinue).Shell -like '*Nacre.exe*--garde')
+$ini = "$env:LOCALAPPDATA\Nacre\reglages.ini"; $ids = Get-Content "$env:LOCALAPPDATA\Nacre\catalogue.txt" -Encoding utf8 | ForEach-Object { ($_ -split "`t")[1] } | Where-Object { $_ } | Select-Object -First 4; $l0 = @(Get-Content $ini -Encoding utf8 -ErrorAction SilentlyContinue | Where-Object { $_ -notlike 'epingle=*' }) + ($ids | ForEach-Object { "epingle=$_" }); [IO.File]::WriteAllLines($ini, $l0); Dire "INFO  épinglées : $($ids -join ', ')"
 $p = Start-Process $pose '--nacre' -PassThru; [void]$p.WaitForExit(40000); Voir 'bascule' ($p.ExitCode -eq 0)
 Start-Sleep 6; Image '1-nacre'
 Voir "explorateur fermé" (-not (Get-Process explorer -ErrorAction SilentlyContinue))
@@ -86,6 +90,31 @@ Pomper 2000; Image '9-cadre'; $bm = [Drawing.Bitmap]::new("$dos\9-cadre.png"); $
 $acc = 'HKCU:\Software\Microsoft\Windows\DWM'; Voir "couleur d'accent posée" (Test-Path 'HKCU:\Software\Nacre\Avant')
 Get-Process SystemSettings, notepad, explorer -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 4; $ap = Prive 'Nacre'; Get-CimInstance Win32_Process -Filter "Name='Nacre.exe'" | ForEach-Object { Dire "INFO  $([math]::Round($_.PrivatePageCount / 1MB, 1)) Mo : $($_.CommandLine -replace '^.*?Nacre.exe"?\s*', '')" }; Dire "mémoire de Nacre : $ap Mo, contre $avant Mo pour Windows"; Voir 'plus légère que Windows' ($ap -gt 0 -and $ap -lt $avant)
+
+# ── Dossiers d'icônes ──
+$bur = [Environment]::GetFolderPath('Desktop'); $don = "$env:LOCALAPPDATA\Nacre"
+function Aller($x, $y) { [void][U]::SetCursorPos($x, $y); [U]::mouse_event(1, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 15 }
+function Bouton($f) { [U]::mouse_event($f, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60 }
+function Clic($x, $y, $droit) { Aller $x $y; Start-Sleep -Milliseconds 120; if ($droit) { Bouton 8; Bouton 16 } else { Bouton 2; Bouton 4 } }
+function Glisser($a, $b, $photo) { Aller $a[0] $a[1]; Start-Sleep -Milliseconds 150; Bouton 2; foreach ($i in 1..24) { Aller ([int]($a[0] + ($b[0] - $a[0]) * $i / 24)) ([int]($a[1] + ($b[1] - $a[1]) * $i / 24)) }; foreach ($i in 1..30) { Aller ($b[0] + $i % 2) $b[1]; Start-Sleep -Milliseconds 15 }; if ($photo) { Image $photo }; Bouton 4; Start-Sleep -Milliseconds 700 }
+function Ou($n) { $l = Get-Content "$don\bureau.txt" -Encoding utf8 | Where-Object { ($_ -split "`t")[0] -like "*$n" } | Select-Object -Last 1; if (-not $l) { return $null }; $c = $l -split "`t"; , @((10 + [int]$c[2] * 96 + 48), (10 + [int]$c[3] * 104 + 32)) }
+function Dossiers($lieu) { $r = @(); foreach ($l in Get-Content "$don\pochettes.txt" -Encoding utf8 -ErrorAction SilentlyContinue) { $c = $l -split "`t"; if ($c[0] -eq 'P') { $r += [pscustomobject]@{ id = $c[1]; lieu = $c[2]; nom = $c[5]; cles = [Collections.Generic.List[string]]::new() } } elseif ($r.Count) { $r[-1].cles.Add($c[1]) } }; @($r | Where-Object lieu -eq $lieu) }
+Touches 0x5B, 0x44; Start-Sleep 1; foreach ($n in 'alpha.txt', 'beta.txt', 'gamma.txt', 'delta.pdf', 'photo1.png', 'photo2.png') { 'x' | Set-Content "$bur\$n" }; Start-Sleep 2; Image '20-avant'
+Glisser (Ou 'alpha.txt') (Ou 'beta.txt') '21-forme'; $d = Dossiers 'b'; Voir "une icône posée sur une autre fait un dossier" ($d.Count -eq 1 -and $d[0].cles.Count -eq 2) "$($d.Count) dossier, « $($d[0].nom) »"; Voir 'aucun fichier déplacé' ((Test-Path "$bur\alpha.txt") -and (Test-Path "$bur\beta.txt"))
+Glisser (Ou 'gamma.txt') (Ou $d[0].id); $d = Dossiers 'b'; Voir 'une troisième icône y entre' ($d[0].cles.Count -eq 3)
+Glisser (Ou $d[0].id) @(538, 344); $o = Ou $d[0].id; Voir 'le dossier se déplace' ($o[0] -eq 538) "$o"
+Clic $o[0] $o[1]; Voir 'un clic ouvre le dossier' (Attendre { Visible 'Dossier Nacre' } 3); Start-Sleep 1; Image '22-ouvert'
+Touches 0x71; Start-Sleep -Milliseconds 300; [Windows.Forms.SendKeys]::SendWait('Mes textes{ENTER}'); Start-Sleep 1; Voir 'renommé' ((Dossiers 'b')[0].nom -eq 'Mes textes') "« $((Dossiers 'b')[0].nom) »"
+$pr = $o[0] - 50; Glisser @($pr, ($o[1] - 40)) @(826, 552) '23-sortir'; $d = Dossiers 'b'; Voir 'une icône tirée dehors sort du dossier' ($d.Count -eq 1 -and $d[0].cles.Count -eq 2) "$($d[0].cles.Count) dedans"; $g = @('alpha.txt', 'beta.txt', 'gamma.txt' | Where-Object { $x = Ou $_; $x -and $x[0] -eq 826 }); Voir 'elle se pose où on la lâche' ($g.Count -eq 1) "$g"
+Voir 'panneau refermé' (Attendre { -not (Visible 'Dossier Nacre') } 3); $a = Ou 'photo1.png'; $b = Ou 'photo2.png'; Clic $a[0] $a[1]; [U]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero); Clic $b[0] $b[1]; Touches 0x47; [U]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero); Start-Sleep 1; $d = Dossiers 'b'; Voir 'Ctrl + G regroupe la sélection' ($d.Count -eq 2 -and $d[1].nom -eq 'Images') "« $($d[1].nom) »"
+$o = Ou $d[0].id; Clic $o[0] $o[1] $true; Voir 'clic droit sur un dossier' (Attendre { Visible 'Petit menu Nacre' } 3); Start-Sleep 1; Image '24-menu'; foreach ($i in 1..5) { Touches 0x28 }; Touches 0x0D; Start-Sleep 1; Image '25-grand'; Voir 'grand format' ([bool](Get-Content "$don\pochettes.txt" -Encoding utf8 | Where-Object { $_ -match "^P`t$($d[0].id)`tb`t\d`t1`t" }))
+$avantR = Get-Content "$don\pochettes.txt" -Raw; Clic 700 660 $true; [void](Attendre { Visible 'Petit menu Nacre' } 3); foreach ($i in 1..3) { Touches 0x28 }; Touches 0x0D; Voir 'rangement par genre' (Attendre { @(Dossiers 'b' | Where-Object nom -in 'Applications', 'Internet', 'Développement', 'Documents').Count -ge 1 } 10) "$((Dossiers 'b').nom -join ', ')"; Start-Sleep 2; Image '26-range'
+Clic 700 660 $true; [void](Attendre { Visible 'Petit menu Nacre' } 3); foreach ($i in 1..4) { Touches 0x28 }; Touches 0x0D; Start-Sleep 1; Voir 'rangement annulé' ((Get-Content "$don\pochettes.txt" -Raw) -eq $avantR)
+function Barre($i) { $r = [U]::SendMessageW([U]::FindWindowW('Nacre.Surface', 'Barre Nacre'), 0x8008, [IntPtr]$i, [IntPtr]::Zero).ToInt64(); , @([int]($r -band 0xFFFF), [int](($r -shr 16) -band 0xFFFF)) }
+Glisser (Barre 0) (Barre 1) '27-barre'; $m = Dossiers 'm'; Voir 'dossier dans la barre' ($m.Count -eq 1 -and $m[0].cles.Count -eq 2) "$($m[0].cles -join ', ')"; Voir 'il remplace les deux épingles' (@(Get-Content $ini -Encoding utf8 | Where-Object { $_ -like 'epingle=*' }).Count -eq 3)
+$x = Barre 0; Clic $x[0] $x[1]; Voir "il s'ouvre au-dessus de la barre" (Attendre { Visible 'Dossier Nacre' } 3); Start-Sleep 1; Image '28-barre-ouverte'; Touches 0x1B; Voir 'Échap le referme' (Attendre { -not (Visible 'Dossier Nacre') } 3); Start-Sleep 1; Touches 0x5B, 0x31; Voir "Win + 1 l'ouvre" (Attendre { Visible 'Dossier Nacre' } 3); Touches 0x1B; Start-Sleep 1
+Glisser (Barre 2) (Barre 0); $m = Dossiers 'm'; Voir 'une app de plus dans le dossier de la barre' ($m[0].cles.Count -eq 3); Touches 0x5B; [void](Attendre { Visible 'Menu Nacre' } 4); Start-Sleep 2; Image '29-menu'; Touches 0x1B; Touches 0x5B, 0x44
+$ap2 = Prive 'Nacre'; Dire "mémoire après les dossiers : $ap2 Mo"
 
 # ── Pannes ──
 $i = { $q = [uint32]0; [void][U]::GetWindowThreadProcessId([U]::FindWindowW('Nacre.Noyau', $rien), [ref]$q); $q }

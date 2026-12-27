@@ -1,5 +1,5 @@
 // Nacre : une interface pour Windows. Un seul exe : gardien, interface, installateur, réglages, outils.
-#include "interface.h"
+#include "pochettes.h"
 #include "pose.h"
 #include <psapi.h>
 
@@ -53,7 +53,7 @@ void Fil() { if (g_noyau) return; g_seul = true; WNDCLASSW c{}; c.lpfnWndProc = 
 static int Interface() {
     HANDLE un = CreateMutexW(nullptr, TRUE, g_essai ? L"Nacre.Essai" : L"Nacre.Interface"); if (GetLastError() == ERROR_ALREADY_EXISTS) return SORTIE_WINDOWS; (void)un; Journal(L"Nacre %s : ouverture%s", NACRE_VERSION, g_essai ? L" (essai)" : L""); Noyau();
     if (!g_essai) { MINIMIZEDMETRICS mm{ sizeof mm }; SystemParametersInfoW(SPI_GETMINIMIZEDMETRICS, sizeof mm, &mm, 0); mm.iArrange |= ARW_HIDE; SystemParametersInfoW(SPI_SETMINIMIZEDMETRICS, sizeof mm, &mm, 0); SetProcessShutdownParameters(2, 0); }
-    CatalogueLire(); FenetresRelire(); ReseauDebut(g_noyau); if (!g_essai || !Env(L"NACRE_BUREAU").empty()) BureauDebut(); BarreDebut(); PlateauDebut(); ClavierDebut(g_noyau); Horloge(); SetTimer(g_noyau, 2, 1000, nullptr); AvisDebut(); MajDebut(); HabillageDebut(); PresseDebut(g_noyau); CatalogueRafraichir();
+    CatalogueLire(); PochettesLire(); FenetresRelire(); ReseauDebut(g_noyau); if (!g_essai || !Env(L"NACRE_BUREAU").empty()) BureauDebut(); BarreDebut(); PlateauDebut(); ClavierDebut(g_noyau); Horloge(); SetTimer(g_noyau, 2, 1000, nullptr); AvisDebut(); MajDebut(); HabillageDebut(); PresseDebut(g_noyau); CatalogueRafraichir();
     if (!g_essai) { for (auto n : { L"ShellDesktopSwitchEvent", L"msgina: ShellReadyEvent", L"Global\\msgina: ShellReadyEvent" }) if (HANDLE e = OpenEventW(EVENT_MODIFY_STATE, FALSE, n)) { SetEvent(e); CloseHandle(e); }
         HKEY k; DWORD d = 0; if (!RegCreateKeyExW(HKEY_CURRENT_USER, CLE_NACRE L"\\Session", 0, nullptr, REG_OPTION_VOLATILE, KEY_WRITE, nullptr, &k, &d)) { RegCloseKey(k); if (d == REG_CREATED_NEW_KEY) Plus_tard(600, [] { Outil(L"--demarrages"); }); } }
     Journal(L"interface prête, %d apps, %d écran(s)", (int)g_apps.size(), (int)Moniteurs().size()); wstring dem = Env(L"NACRE_OUVRE"); if (dem == L"menu") Plus_tard(1500, [] { MenuBasculer(); }); if (dem == L"presse" || dem == L"emojis") { auto f = dem == L"presse" ? PresseBasculer : EmojisBasculer; Plus_tard(1500, f); Plus_tard(4500, f); } if (dem == L"volet") Plus_tard(1500, [] { VoletBasculer(Moniteurs()[0].r.right - 220); });
@@ -79,6 +79,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (q == L"--interface") return Interface(); if (q == L"--emojis") return FenetreEmojis(a.size() > 1 ? (HWND)_wcstoui64(a[1].c_str(), nullptr, 10) : nullptr); if (q == L"--habiller" && a.size() > 1) { HWND w = (HWND)_wcstoui64(a[1].c_str(), nullptr, 10); Habiller(w, a.size() < 3); return 0; }
     if (q == L"--demarre" && a.size() > 3) { bool DemarreMettre(bool, const wstring&, const wstring&, bool); return !DemarreMettre(true, a[1], a[3], a[2] == L"1"); }
     if (q == L"--photo-0.2" && a.size() > 2) { g_essai = true; Fil(); CreateDirectoryW(a[1].c_str(), nullptr); PhotoCurseurs(a[1]); PhotosPresse(a[1]); PhotosDialogue(a[1], a.size() > 3 ? a[3] : a[2]); PhotosFichiers(a[1], a[2]); PhotosReglages(a[1]); return 0; }
+    if (q == L"--photo-dossiers" && a.size() > 1) {
+        void PhotosPochettes(const wstring&); bool PhotoBureau(const wstring&, int); bool PhotoBarre(const wstring&); g_essai = true; Noyau(); CatalogueLire(); PochettesLire(); FenetresRelire(); CreateDirectoryW(a[1].c_str(), nullptr); auto attendre = [](int ms) { ULONGLONG t = GetTickCount64(); while (GetTickCount64() - t < (ULONGLONG)ms) { MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m); Sleep(10); } };
+        vector<wstring> ids; for (auto& x : g_apps) if (ids.size() < 11) ids.push_back(x.id); if (ids.size() > 10) { R.epingles.assign(ids.begin(), ids.begin() + 3); wstring k = PochetteReunir(L'm', ids[2], { ids[3], ids[4], ids[5], ids[6], ids[7] }); if (auto p = PochetteDe(k)) p->teinte = 5; R.epingles.push_back(ids[8]); R.epingles.push_back(ids[9]); }
+        BureauDebut(); BarreDebut(); attendre(6000); PhotoBureau(a[1] + L"\\bureau.png", -1); for (auto& p : g_poch) if (p.lieu == L'b') { p.teinte = (int)(&p - g_poch.data()) % NB_TEINTES; if (&p == &g_poch[0]) { BureauFormat(p.Cle(), true); break; } } BureauRelire(); attendre(500); PhotoBureau(a[1] + L"\\bureau-2.png", (int)g_poch.size() + 1); PhotoBarre(a[1] + L"\\barre.png"); PhotosPochettes(a[1]); MenuBasculer(); attendre(2500); MenuSurface()->Photo(a[1] + L"\\menu.png"); return 0; }
     if (q == L"--windows") { BasculerVersWindows(); return 0; } if (q == L"--nacre") return !BasculerVersNacre(); if (q == L"--maj-poser") { MajPoser(); return 0; } if (q == L"--reglages") return FenetreReglages(a.size() > 1 ? a[1] : L""); if (q == L"--mise-a-jour") return FenetrePose(1); if (q == L"--retirer") return FenetrePose(2);
     if (q == L"--retirer-tout") { EffacerNacre(true); return 0; }
     if (q == L"--poser") { wstring e = PoserFichiers(); if (!e.empty()) { Journal(L"%s", e.c_str()); return 1; } PoserShell(true); return 0; }

@@ -1,5 +1,5 @@
 // La barre : trois îlots posés sur chaque écran.
-#include "interface.h"
+#include "pochettes.h"
 
 struct Barre;
 static vector<std::unique_ptr<Barre>> g_barres;
@@ -14,7 +14,8 @@ struct Bord : Surface {                          // fine bande au bas de l'écra
 struct Barre : Surface {
     Moniteur m; bool pleinEcran = false, rangee = false; Bord bord;
     float glisse = 0;                            // 0 posée, 1 rangée
-    int prisId = 0; float prisX = 0; bool tire = false; wstring prisEpingle;
+    int prisId = 0; float prisX = 0; bool tire = false; wstring fus; double fusDep = 0;   // app sur laquelle on s'arrête : elles formeront un dossier
+    struct Casier { int id; wstring cle; bool ep, poch; float x, c; }; vector<Casier> casiers; float iy = 0;
     double survolDepuis = 0; int survolId = 0;
     const wchar_t* Nom() override { return L"Barre Nacre"; }
     float Taille() const { return (float)R.taille; }
@@ -72,7 +73,7 @@ struct Barre : Surface {
         if (!g_avis.empty()) g.Nacre(Boite(kx + hw - 9, y + 9, 5, 5), 2.5f);
 
         // ── Îlot du centre : les apps ──
-        auto gr = Groupes(Complete() ? nullptr : m.h);
+        auto gr = Groupes(Complete() ? nullptr : m.h); casiers.clear(); iy = y;
         if (gr.empty()) return;
         float c = t - 2, libre = std::min(dx - 24 - (bx + t), (w - 2 * dw - 40)), n = (float)gr.size();
         if (c * n + 8 > libre) c = std::max(26.f, (libre - 8) / n);
@@ -88,8 +89,11 @@ struct Barre : Surface {
             float s = Sur(id), k = Anim(id + 400000000, act ? 1.f : 0.f), ap = Anim(id + 600000000, appui == id ? 1.f : 0.f, 30);
             Rf z = Boite(xa, y, c, t);
             g.Plein(Boite(xa + 2, y + 4, c - 4, t - 8), ray - 3, Fondu(T.plein, std::max(s, k * .9f)));
-            float i = ic * (1 + s * .07f - ap * .10f), cy = y + t / 2 - 1.5f;
-            if (g.App(a.source, Boite(xa + c / 2 - i / 2, cy - i / 2, i, i))) {}
+            float i = ic * (1 + s * .07f - ap * .10f), cy = y + t / 2 - 1.5f, ff = Anim(-id, !fus.empty() && fus == a.id && Maintenant() - fusDep > .12 ? 1.f : 0.f, 18); if (!fus.empty() && fus == a.id && ff < .99f) bouge = true;
+            casiers.push_back({ id, a.id, a.epingle, !a.membres.empty(), ax + 4 + (float)casiers.size() * c, c });
+            if (ff > .01f) { float z = ic * (.8f + .42f * ff); Rf q = Boite(xa + c / 2 - z / 2, cy - z / 2, z, z); g.Plein(q, z * .29f, Fondu(T.plein, ff)); g.NacreContour(q, z * .29f, ff, 1.5f); if (a.membres.empty()) i *= 1 - .42f * ff; else i *= 1 + .1f * ff; }
+            if (!a.membres.empty()) { float z = i * 1.16f; PeindrePochette(g, Boite(xa + c / 2 - z / 2, cy - z / 2, z, z), a.membres, a.teinte, false, 1, s); }
+            else if (g.App(a.source, Boite(xa + c / 2 - i / 2, cy - i / 2, i, i))) {}
             else g.Icone("appli", xa + c / 2, cy, ic * .8f, T.doux);
             float o = Anim(id + 800000000, a.fen.empty() ? 0.f : 1.f);
             if (o > .01f) {
@@ -99,7 +103,7 @@ struct Barre : Surface {
                 else g.Plein(Boite(xa + c / 2 - 2, ly, 4, 3), 1.5f, Fondu(T.doux, o));
             }
             Groupe q = a;
-            Ajouter(id, z, [this, q] { if (!tire) Clic(q); }, [this, q, xa, c] { MenuApp(q, Ecran(xa + c / 2, 0).x); }, [q] { if (!q.id.empty()) LancerApp(q.id); });
+            Ajouter(id, z, [this, q] { if (tire) return; if (!q.membres.empty()) Dossier_(q.id); else Clic(q); }, [this, q, xa, c] { if (!q.membres.empty()) { RECT o = Tuile(q.id); ApercuFermer(true); PochetteMenu(q.id, Ecran(xa + c / 2, 0).x - (int)(120 * ech), m.r.bottom - (int)((Taille() + 14) * ech), o, true); } else MenuApp(q, Ecran(xa + c / 2, 0).x); }, [q] { if (!q.id.empty() && q.membres.empty()) LancerApp(q.id); });
             zones.back().glisse = [this, q, id](float mx, float) { Tirer(q, id, mx); };
             if (survol == id && survolId != id) {
                 survolId = id; survolDepuis = Maintenant();
@@ -112,6 +116,12 @@ struct Barre : Surface {
     }
     static bool g_apercu;
 
+    RECT Tuile(const wstring& cle) { float t = Taille(), i = t * .54f * 1.16f; for (auto& k : casiers) if (k.cle == cle) { POINT a = Ecran(k.x + k.c / 2 - i / 2, iy + t / 2 - 1.5f - i / 2), b = Ecran(k.x + k.c / 2 + i / 2, iy + t / 2 - 1.5f + i / 2); return { a.x, a.y, b.x, b.y }; } return { 0, 0, 0, 0 }; }
+    void Dossier_(const wstring& cle) { RECT o = Tuile(cle); if (o.right > o.left) { survolId = 0; PochetteOuvrir(cle, o, true); } }
+    void Fusion(const wstring& f) { if (f != fus) { fus = f; fusDep = Maintenant(); } Redessiner(); }
+    bool Armee() const { return !fus.empty() && Maintenant() - fusDep > .2; }
+    // app épinglée dont on survole le milieu, et place où l'on tomberait sinon
+    int Viser_(float mx, const wstring& sauf, wstring& f) { int place = 0; f.clear(); for (auto& k : casiers) if (k.ep && k.cle != sauf) { float cx = k.x + k.c / 2; if (fabsf(mx - cx) < k.c * .26f) f = k.cle; if (cx < mx) place++; } return place; }
     void Clic(const Groupe& q) {
         ApercuFermer(true);
         if (q.fen.empty()) { LancerApp(q.id); return; }
@@ -123,8 +133,9 @@ struct Barre : Surface {
     }
     void Tirer(const Groupe& q, int id, float mx) {
         if (prisId != id) { prisId = id; prisX = mx; tire = false; }
-        if (!q.epingle || (!tire && fabsf(mx - prisX) < 8)) return;
+        if (q.id.empty() || (!tire && fabsf(mx - prisX) < 8)) return;
         if (!tire) { tire = true; ApercuFermer(true); }
+        wstring f; Viser_(mx, q.id, f); if (!q.membres.empty()) f.clear(); Fusion(f); if (!f.empty() || !q.epingle) return;
         // place visée parmi les épinglées
         vector<Zone> zs = zones; int cible = 0;
         for (auto& z : zs) if (z.id >= 1000 && z.id != id && (z.r.left + z.r.right) / 2 < mx) cible++;
@@ -134,9 +145,8 @@ struct Barre : Surface {
         if (de != cible) { wstring e = *i; R.epingles.erase(i); R.epingles.insert(R.epingles.begin() + cible, e); BarresRedessiner(); }
     }
     void Epingler(const wstring& id, bool oui) {
-        auto i = std::find(R.epingles.begin(), R.epingles.end(), id);
-        if (oui && i == R.epingles.end()) R.epingles.push_back(id); else if (!oui && i != R.epingles.end()) R.epingles.erase(i);
-        R.Ecrire(); BarresRedessiner();
+        if (!oui) Desepingler(id); else if (!Epinglee(id)) { R.epingles.push_back(id); R.Ecrire(); }
+        BarresRedessiner();
     }
     void MenuApp(const Groupe& q, int cx) {
         ApercuFermer(true); vector<Entree> e;
@@ -161,8 +171,8 @@ struct Barre : Surface {
             { "reglages", L"Réglages de Nacre", [] { Outil(L"--reglages"); } },
         });
     }
-    void Message_Relache() { if (tire) { R.Ecrire(); Plus_tard(30, [this] { tire = false; prisId = 0; Redessiner(); }); } else prisId = 0; }
-    LRESULT Message(UINT ms, WPARAM, LPARAM, bool&) override { if (ms == WM_LBUTTONUP) Message_Relache(); return 0; }
+    void Message_Relache() { if (tire) { if (Armee()) { wstring q; for (auto& k : casiers) if (k.id == prisId) q = k.cle; if (!q.empty()) { PochetteReunir(L'm', fus, { q }); PochettesChange(); } } fus.clear(); R.Ecrire(); Plus_tard(30, [this] { tire = false; prisId = 0; Redessiner(); }); } else prisId = 0; }
+    LRESULT Message(UINT ms, WPARAM w, LPARAM, bool& fait) override { if (ms == WM_LBUTTONUP) Message_Relache(); if (ms == WM_APP + 8) { fait = true; if (w >= casiers.size()) return 0; POINT p = Ecran(casiers[w].x + casiers[w].c / 2, iy + Taille() / 2); return MAKELRESULT(p.x, p.y); } return 0; }   // WM_APP + 8 : milieu d'une icône, pour les essais
     void Molette(float d) override { if (survol == 3) { VolumeMettre(std::clamp(Volume() + d * .02f, 0.f, 1.f)); BarresRedessiner(); } }
     void Sorti() override { if (R.cacher) Plus_tard(650, [this] { Etat(); }); ApercuFermer(); survolId = 0; }
 
@@ -201,3 +211,10 @@ void BarresRedessiner() { for (auto& b : g_barres) { b->Etat(); b->Redessiner();
 void BarreMontrer(bool) { g_force = Maintenant() + 1.2; for (auto& b : g_barres) b->Etat(); Plus_tard(1300, [] { for (auto& b : g_barres) b->Etat(); }); }
 RECT AncreMenu(const Moniteur& m) { RECT r = m.r; r.bottom -= (int)((R.taille + 12) * m.ech); return r; }
 bool PhotoBarre(const wstring& c) { return !g_barres.empty() && g_barres[0]->Photo(c); }
+void BarrePochette(const wstring& cle) { for (auto& b : g_barres) if (b->visible && b->Complete()) { b->Dossier_(cle); return; } }
+static Barre* BarreSous(POINT p, float& x) { for (auto& b : g_barres) if (b->visible && !b->casiers.empty() && p.x >= b->X && p.x < b->X + b->W && p.y >= b->Y && p.y < b->Y + b->H) { x = (p.x - b->X) / b->ech; if (x > b->casiers[0].x - 30 && x < b->casiers.back().x + b->casiers.back().c + 30) return b.get(); } return nullptr; }
+void BarreViser(POINT p) { float x; auto b = BarreSous(p, x); wstring f; if (b) b->Viser_(x, L"", f); for (auto& o : g_barres) if (o.get() == b) o->Fusion(f); else if (!o->fus.empty()) o->Fusion(L""); }
+bool BarreDeposer(POINT p, const wstring& id, const wstring& de) {
+    float x; auto b = BarreSous(p, x); wstring f; int place = 0; bool arme = false; if (b) { place = b->Viser_(x, L"", f); arme = f == b->fus && b->Armee(); } for (auto& o : g_barres) o->Fusion(L""); if (!b) return false;
+    if (arme && f != id && f != de) PochetteReunir(L'm', f, { id }); else if (f != de || de.empty()) EpinglerA(id, de, place); return true;
+}

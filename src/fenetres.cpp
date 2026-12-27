@@ -1,5 +1,5 @@
 // Fenêtres ouvertes, regroupement par app, rangement, catalogue.
-#include "interface.h"
+#include "pochettes.h"
 #include <propsys.h>
 #include <propkey.h>
 #include <propvarutil.h>
@@ -97,6 +97,7 @@ void FenetresRelire() {
 vector<Groupe> Groupes(HMONITOR mon) {
     vector<Groupe> r;
     for (auto& e : R.epingles) {
+        if (EstPochette(e)) { if (auto p = PochetteDe(e)) { Groupe g; g.id = g.cle = e; g.nom = p->nom; g.teinte = p->teinte; g.epingle = true; g.membres = PochetteSources(*p); if (!g.membres.empty()) r.push_back(g); } continue; }
         auto a = AppParId(e); Groupe g; g.id = e; g.epingle = true;
         g.cle = L"app:" + (a ? a->id : e); g.nom = a ? a->nom : NomDe(e); g.source = g.cle;
         r.push_back(g);
@@ -105,7 +106,7 @@ vector<Groupe> Groupes(HMONITOR mon) {
     std::stable_sort(f.begin(), f.end(), [](auto& a, auto& b) { return g_rang[a.cle] < g_rang[b.cle]; });
     for (auto& w : f) {
         if (mon && w.mon != mon) continue;
-        Groupe* g = nullptr; for (auto& x : r) if (!_wcsicmp(x.cle.c_str(), w.cle.c_str())) g = &x;
+        Groupe* g = nullptr; for (auto& x : r) { if (!_wcsicmp(x.cle.c_str(), w.cle.c_str())) g = &x; for (auto& k : x.membres) if (!_wcsicmp(k.c_str(), w.cle.c_str())) g = &x; }
         if (!g) {
             Groupe n; n.cle = n.source = w.cle; n.nom = w.titre;
             if (w.cle.rfind(L"app:", 0) == 0) { n.id = w.cle.substr(4); if (auto a = AppParId(n.id)) n.nom = a->nom; }

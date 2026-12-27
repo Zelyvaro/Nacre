@@ -25,6 +25,7 @@ struct Toile {
     void Plein(Rf r, float ray, Coul c);
     void Contour(Rf r, float ray, Coul c, float ep = 1);
     void Nacre(Rf r, float ray, float a = 1);                    // rempli avec le dégradé d'accent
+    void Degrade2(Rf r, float ray, Coul a, Coul b);              // dégradé de deux couleurs, en diagonale
     void NacreContour(Rf r, float ray, float a = 1, float ep = 1);
     void Panneau(Rf r, float ray);                               // surface standard : ombre, fond, liseré
     void Ombre(Rf r, float ray, float taille, float a);
@@ -78,6 +79,7 @@ struct Surface {
     virtual void Sorti() {}                       // la souris est sortie
     virtual void Entre_() {}
     virtual void Ferme() {}
+    virtual bool Partir() { return false; }       // vrai : la surface joue sa propre fermeture
     virtual bool Deplacable(float, float) { return false; }
     virtual LRESULT Message(UINT, WPARAM, LPARAM, bool&) { return 0; }
 
@@ -89,6 +91,8 @@ struct Surface {
     void Redessiner();                            // au prochain tour
     void Rendre();                                // tout de suite
     bool Photo(const wstring& png);
+    bool PhotoTelle(const wstring& png);          // le dernier dessin, sans le refaire
+    void Bouger(int x, int y) { X = x; Y = y; Pousser(false); }
     float Anim(int cle, float cible, float vitesse = 14);
     float Sur(int id) { return Anim(id, survol == id ? 1.f : 0.f); }
     void Ajouter(int id, Rf r, Fn clic, Fn droit = {}, Fn milieu = {});
