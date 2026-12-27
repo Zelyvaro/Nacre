@@ -57,7 +57,7 @@ void Avis_(const wstring& app, const wstring& titre, const wstring& texte, const
 struct UnAvis { wstring app, titre, texte, source, quand; unsigned id; int64_t ne = 0; };
 extern vector<UnAvis> g_avis; void CalendrierSuivre();
 void MenuAlim();                                 // écran d'arrêt, sur tous les écrans
-bool ArretLa(); void ArretFermer(); void ToucheMenu(); extern double g_menuPerdu;   // quand le menu s'est fermé faute d'être devant
+bool ArretLa(); void ArretFermer(); void ToucheMenu(DWORD quand); extern double g_menuPerdu;   // quand le menu s'est fermé faute d'être devant
 void Alim(int quoi);                             // 0 verrou, 1 veille, 2 session, 3 redémarrer, 4 arrêter
 void BasculeSuivante(bool arriere);              // Alt + Tab
 

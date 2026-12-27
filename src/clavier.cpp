@@ -18,10 +18,13 @@ static bool WinTenue() { return GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyStat
 static bool g_prises = false; void ClavierRaccourci(int id);
 // La touche Windows ouvre et referme le menu. Un même appui peut arriver par plusieurs voies (Windows, crochet, écoute), et le menu peut s'être fermé
 // tout seul entre l'appui et le relâchement : ce qu'il était au moment de l'appui décide, une seule fois.
-static bool g_tenue = false, g_brutSeule = false, g_traite = false, g_avant = false; static double g_dernier = 0, g_lache = -10; static DWORD g_fait = 0; double g_menuPerdu = -10;
-void ToucheMenu() {
-    bool appui = g_tenue || Maintenant() - g_lache < .4; if (appui) { if (g_traite) return; g_traite = true; }
-    g_fait = GetTickCount(); if (ArretLa()) { ArretFermer(); return; } auto m = MenuSurface(); bool la = m && m->visible;
+static bool g_tenue = false, g_brutSeule = false, g_traite = false, g_avant = false; static DWORD g_bas = 0, g_haut = 0, g_dernier = 0, g_fait = 0; double g_menuPerdu = -10;
+// quand : l'heure de la touche elle-même, pas celle où on la lit ; un PC qui rame ne compte donc pas deux fois le même appui
+static bool Apres(DWORD a, DWORD b) { return (int)(a - b) >= 0; }
+static void Trace(const wchar_t* q, DWORD t) { static bool la = !Env(L"NACRE_TRACE").empty(); if (la) { auto m = MenuSurface(); Journal(L"trace %s à %u, lu %u : menu %d, tenue %d, avant %d, servi %d", q, t, GetTickCount(), m && m->visible, g_tenue, g_avant, g_traite); } }
+void ToucheMenu(DWORD quand) {
+    Trace(L"signal", quand); bool appui = g_bas && Apres(quand, g_bas) && (g_tenue || Apres(g_haut + 60, quand)); if (appui) { if (g_traite) return; g_traite = true; }
+    g_fait = quand; if (ArretLa()) { ArretFermer(); return; } auto m = MenuSurface(); bool la = m && m->visible;
     if (appui ? g_avant : la) { if (la) m->Cacher(); } else if (!la) MenuBasculer();
 }
 static bool CtrlMaj() { return GetAsyncKeyState(VK_CONTROL) < 0 && GetAsyncKeyState(VK_SHIFT) < 0 && GetAsyncKeyState(VK_MENU) >= 0; }
@@ -31,7 +34,7 @@ static LRESULT CALLBACK Crochet(int c, WPARAM w, LPARAM l) {
         if (!win) g_seule = false;
         else if (haut && g_seule) {      // une touche muette avant le relâchement : Windows n'ouvre pas son propre menu
             g_seule = false; INPUT t[3]{}; for (auto& x : t) { x.type = INPUT_KEYBOARD; x.ki.dwExtraInfo = MARQUE; x.ki.wVk = 0xE8; } t[1].ki.dwFlags = KEYEVENTF_KEYUP; t[2].ki.wVk = (WORD)k; t[2].ki.wScan = (WORD)MapVirtualKeyW(k, 0); t[2].ki.dwFlags = KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY;
-            if (SendInput(3, t, sizeof(INPUT)) == 3) { DansInterface(ToucheMenu); return 1; }
+            if (SendInput(3, t, sizeof(INPUT)) == 3) { DWORD q = ((KBDLLHOOKSTRUCT*)l)->time; DansInterface([q] { ToucheMenu(q); }); return 1; }
         }
     }
     if (c == HC_ACTION && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN)) {
@@ -48,9 +51,12 @@ static LRESULT CALLBACK Crochet(int c, WPARAM w, LPARAM l) {
 void ClavierBrut(LPARAM l) {
     RAWINPUT r; UINT n = sizeof r; if (GetRawInputData((HRAWINPUT)l, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) == (UINT)-1 || r.header.dwType != RIM_TYPEKEYBOARD) return;
     USHORT k = r.data.keyboard.VKey; bool haut = r.data.keyboard.Flags & RI_KEY_BREAK, win = k == VK_LWIN || k == VK_RWIN;
+    DWORD t = GetMessageTime(); if (win) Trace(haut ? L"haut" : L"bas", t);
     if (win && !haut) {
-        double t = Maintenant(); if (!g_tenue || t - g_dernier > 1.2) { auto m = MenuSurface(); g_tenue = g_brutSeule = true; g_traite = (int)(g_fait - (DWORD)GetMessageTime()) >= 0 && g_fait; g_avant = ArretLa() || (m && m->visible) || t - g_menuPerdu < .3; }   // l'écoute passe après les messages : l'appui a pu être déjà servi g_dernier = t;
-    } else if (win) { bool seule = g_tenue && g_brutSeule; g_tenue = false; g_lache = Maintenant(); if (seule && g_avant) ToucheMenu(); }
+        // l'écoute passe après les autres messages : l'appui a pu être déjà servi
+        if (!g_tenue || t - g_dernier > 1200) { auto m = MenuSurface(); g_tenue = g_brutSeule = true; g_bas = t; g_traite = g_fait && Apres(g_fait, t); g_avant = ArretLa() || (m && m->visible) || Maintenant() - g_menuPerdu < .3; }
+        g_dernier = t;
+    } else if (win) { bool seule = g_tenue && g_brutSeule; if (g_tenue) g_haut = t; g_tenue = false; if (seule && g_avant) ToucheMenu(t); }
     else if (!haut && k != 0xE8 && k != 0xFF) { g_brutSeule = false; if (!WinTenue()) g_tenue = false; }
     if (g_prises && !win && !haut && !g_crochet && CtrlMaj()) { g_crochet = SetWindowsHookExW(WH_KEYBOARD_LL, Crochet, GetModuleHandleW(nullptr), 0); return; }
     if (win && !haut) { if (!g_crochet) g_seule = true; if (!g_crochet && !(g_crochet = SetWindowsHookExW(WH_KEYBOARD_LL, Crochet, GetModuleHandleW(nullptr), 0))) Journal(L"flèches : refusées (%u)", GetLastError()); }

@@ -31,6 +31,8 @@ function Barre { $n = 0; $h = [IntPtr]::Zero; while (($h = [X]::FindWindowExW([I
 function Ouvrir($id) { $p = Start-Process $pose '--ouvrir', "`"shell:AppsFolder\$id`"" -PassThru; [void]$p.WaitForExit(40000) }
 Add-Type 'using System; using System.Runtime.InteropServices; public static class X { [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr a, IntPtr b, string c, string t); }'
 
+$env:NACRE_TRACE = '1'
+function Serie($quand) { $rates = 0; foreach ($i in 1..8) { Touches 0x5B; $o = Attendre { Visible 'Menu Nacre' } 3; Start-Sleep -Milliseconds (300 + 90 * $i); Touches 0x5B; Start-Sleep -Milliseconds 1100; if (-not $o -or (Visible 'Menu Nacre')) { $rates++; if (Visible 'Menu Nacre') { Touches 0x1B; Start-Sleep 1 } } }; Voir "la touche Windows, 8 fois de suite ($quand)" ($rates -eq 0) "$rates raté(s)" }
 $p = Start-Process $exe '--poser' -PassThru; [void]$p.WaitForExit(30000); Add-Content "$env:LOCALAPPDATA\Nacre\reglages.ini" 'outils=0' -Encoding utf8NoBOM; $p = Start-Process $pose '--nacre' -PassThru; [void]$p.WaitForExit(40000)
 Voir "Nacre remplace l'explorateur" ((Attendre { Visible 'Barre Nacre' } 15) -and -not (Get-Process explorer -ErrorAction SilentlyContinue))
 Start-Sleep 4; $dem = Demarrages; $zone = Zone
@@ -45,6 +47,7 @@ Voir "la barre de Windows reste cachée" ((Barre) -eq 0)
 Voir "la zone de travail reste celle de Nacre" ((Attendre { (Zone) -eq $zone } 8)) "$(Zone) pour $zone"
 Voir "les démarrages ne sont pas relancés" ((Demarrages) -eq $dem)
 Touches 0x5B; Voir "la touche Windows ouvre le menu de Nacre" (Attendre { Visible 'Menu Nacre' } 6); Start-Sleep 1; Image 'calculatrice-menu'; Touches 0x5B; Voir "elle le referme" (Attendre { -not (Visible 'Menu Nacre') } 6)
+Serie 'app du Store ouverte'
 Ouvrir 'Microsoft.WindowsStore_8wekyb3d8bbwe!App'
 Voir "le Microsoft Store s'affiche" (Attendre { [V]::Fen() -match 'ApplicationFrameWindow\[Microsoft Store\] visible À' } 25) ([V]::Fen()); Start-Sleep 4; Image 'store'
 
@@ -54,6 +57,7 @@ Voir "Nacre retrouve la fenêtre du bureau" ($(  $q = [uint32]0; [void][U]::GetW
 Voir "la zone de travail n'a pas bougé" ((Zone) -eq $zone) "$(Zone)"
 Touches 0x5B; Voir "la touche Windows répond toujours" (Attendre { Visible 'Menu Nacre' } 6); Start-Sleep 1; Touches 0x5B; Start-Sleep 1; Voir "et elle le referme (toujours)" (-not (Visible 'Menu Nacre')); if (Visible 'Menu Nacre') { Touches 0x1B }; Image 'apres'
 
+Serie 'app du Store refermée'
 # Nacre relancé, comme après une mise à jour : la touche doit répondre encore
 $i = [uint32]0; [void][U]::GetWindowThreadProcessId([U]::FindWindowW('Nacre.Surface', 'Barre Nacre'), [ref]$i); Stop-Process -Id $i -Force; Start-Sleep 2; Voir "Nacre relancé" (Attendre { Visible 'Barre Nacre' } 12); Start-Sleep 3
 Touches 0x5B; Voir "la touche Windows répond après une relance" (Attendre { Visible 'Menu Nacre' } 6); Start-Sleep 1; Touches 0x5B; Start-Sleep 1; Voir "et elle le referme (relance)" (-not (Visible 'Menu Nacre')); if (Visible 'Menu Nacre') { Touches 0x1B }; Start-Sleep 1
