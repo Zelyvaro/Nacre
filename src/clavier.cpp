@@ -12,7 +12,8 @@ static bool g_fleches = false;
 void LibererRaccourcis();
 // Windows retient Win + flèches avant l'écoute brute. Un crochet les voit, mais il n'existe que tant que la touche Windows est enfoncée :
 // jamais en jeu. Il laisse passer la touche, sinon Windows croirait la touche Windows pressée seule et ouvrirait le menu.
-static HHOOK g_crochet = nullptr; static bool g_cedee = false, g_crochetWin = false, g_seule = false; static const ULONG_PTR MARQUE = 0x4E414352;
+static HHOOK g_crochet = nullptr; static const wchar_t* SESSION = L"Software\\Nacre\\Session";      // clé volatile : oubliée à la fermeture de session
+static bool g_cedee = false, g_crochetWin = false, g_seule = false; static const ULONG_PTR MARQUE = 0x4E414352;
 static bool WinTenue() { return GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0; }
 static LRESULT CALLBACK Crochet(int c, WPARAM w, LPARAM l) {
     if (c == HC_ACTION && g_crochetWin && ((KBDLLHOOKSTRUCT*)l)->dwExtraInfo != MARQUE) {
@@ -49,7 +50,7 @@ static bool ToucheWindows(HWND h) { auto f = (BOOL(WINAPI*)(HWND))GetProcAddress
 // Pressée seule, elle ouvre quand même le menu de Nacre, par le crochet qui n'existe que tant qu'elle est tenue.
 // Une fois l'explorateur reparti, Windows ne l'envoie plus par la voie normale : le crochet reste en service.
 void ClavierCeder() {
-    if (g_essai || g_cedee) return; g_cedee = g_crochetWin = true; if (!g_clav) return; Journal(L"touche Windows %s", ToucheWindows(nullptr) ? L"cédée" : L"gardée"); if (!g_fleches) Ecouter(g_clav);
+    if (g_essai || g_cedee) return; g_cedee = g_crochetWin = true; RegEcrire(HKEY_CURRENT_USER, SESSION, L"Crochet", L"1"); if (!g_clav) return; Journal(L"touche Windows %s", ToucheWindows(nullptr) ? L"cédée" : L"gardée"); if (!g_fleches) Ecouter(g_clav);
 }
 bool ClavierCede() { return g_cedee; }
 void ClavierReprendre() { if (!g_cedee) return; g_cedee = false; if (!g_clav) return; ToucheWindows(nullptr); Journal(L"touche Windows %s", ToucheWindows(g_clav) ? L"reprise" : L"perdue"); }
@@ -57,7 +58,8 @@ void ClavierDebut(HWND h) {
     RegisterShellHookWindow(h);
     if (g_essai) return; g_clav = h;
     // la touche Windows seule arrive ici, comme pour l'explorateur
-    if (g_cedee) Ecouter(h); else if (!ToucheWindows(h)) Journal(L"touche Windows : refusée (%u)", GetLastError());
+    if (!RegLire(HKEY_CURRENT_USER, SESSION, L"Crochet").empty()) g_crochetWin = true;
+    if (g_crochetWin) Ecouter(h); if (!g_cedee && !ToucheWindows(h)) Journal(L"touche Windows : refusée (%u)", GetLastError());
     LibererRaccourcis(); int rate = 0; for (auto& k : TOUCHES) if (!RegisterHotKey(h, k.id, k.mod, k.vk)) {
         rate++; Journal(L"raccourci %d refusé", k.id);
         if (k.id >= K_HAUT && k.id <= K_MDROITE) g_fleches = true;

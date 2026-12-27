@@ -92,6 +92,10 @@ Voir "Nacre retrouve la fenêtre du bureau" ($(  $q = [uint32]0; [void][U]::GetW
 Voir "la zone de travail n'a pas bougé" ((Zone) -eq $zone) "$(Zone)"
 Touches 0x5B; Voir "la touche Windows répond toujours" (Attendre { Visible 'Menu Nacre' } 6); Touches 0x1B; Image 'apres'
 
+# Nacre relancé, comme après une mise à jour : la touche doit répondre encore
+$i = [uint32]0; [void][U]::GetWindowThreadProcessId([U]::FindWindowW('Nacre.Surface', 'Barre Nacre'), [ref]$i); Stop-Process -Id $i -Force; Start-Sleep 2; Voir "Nacre relancé" (Attendre { Visible 'Barre Nacre' } 12); Start-Sleep 3
+Touches 0x5B; Voir "la touche Windows répond après une relance" (Attendre { Visible 'Menu Nacre' } 6); Touches 0x1B; Start-Sleep 1
+
 Ouvrir 'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App'
 Voir "la Calculatrice se rouvre" (Attendre { [V]::Fen() -match 'ApplicationFrameWindow\[Calc[^]]*\] visible À' } 20) ([V]::Fen()); Start-Sleep 2; Image 'calculatrice-2'
 Touches 0x5B; Voir "le menu de Nacre aussi" (Attendre { Visible 'Menu Nacre' } 6); Touches 0x1B
