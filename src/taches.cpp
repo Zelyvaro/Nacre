@@ -94,7 +94,7 @@ struct Taches : Fenetre {
     LRESULT Message(UINT m, WPARAM w, LPARAM, bool& f) override { if (m == WM_LBUTTONUP) tenu = false; if (m == WM_TIMER && w == 41) { f = true; if (!IsIconic(h)) Lire(); } return 0; }
 };
 int FenetreTaches() {
-    if (!g_essai) if (HWND a = FindWindowW(L"Nacre.Surface", L"Tâches")) { ShowWindow(a, IsIconic(a) ? SW_RESTORE : SW_SHOW); SetForegroundWindow(a); return 0; }
+    if (!g_essai) if (HWND a = FindWindowW(L"Nacre.Surface", L"Tâches"); a && IsWindowVisible(a)) { ShowWindow(a, IsIconic(a) ? SW_RESTORE : SW_SHOW); SetForegroundWindow(a); return 0; }
     Fil(); SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS); static Taches t; Relever(); Moniteur m = Moniteurs()[0]; if (g_ecran < 0) { POINT p; GetCursorPos(&p); m = MoniteurDe(p); } t.ech = m.ech; t.Creer(); Identite(t.h, L"Nacre.Taches"); int l = std::min((int)(980 * m.ech), (int)(m.travail.right - m.travail.left)), ht = std::min((int)(700 * m.ech), (int)(m.travail.bottom - m.travail.top)); t.Placer((m.travail.left + m.travail.right - l) / 2, (m.travail.top + m.travail.bottom - ht) / 2, l, ht); t.Montrer(!g_essai); Plus_tard(250, [] { t.Lire(); }); SetTimer(t.h, 41, 1200, nullptr);
     MSG g; while (GetMessageW(&g, nullptr, 0, 0) > 0) { TranslateMessage(&g); DispatchMessageW(&g); } return 0;
 }

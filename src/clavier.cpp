@@ -59,7 +59,9 @@ void ClavierBrut(LPARAM l) {
     if (win && !haut) {
         if (!g_tenue || t - g_dernier > 1200) { auto m = MenuSurface(); g_tenue = g_brutSeule = true; g_bas = t; g_precedent = g_traite; g_traite = false; g_avant = ArretLa() || (m && m->visible) || Maintenant() - g_menuPerdu < .3; }
         g_dernier = t;
-    } else if (win) { bool seule = g_tenue && g_brutSeule; if (g_tenue) g_haut = t; g_tenue = false; if (seule && g_avant) ToucheMenu(t); }
+    } else if (win) { bool seule = g_tenue && g_brutSeule; if (g_tenue) g_haut = t; g_tenue = false; if (seule && g_avant) ToucheMenu(t);
+        // le PC s'est figé pendant l'appui : Windows a sauté le crochet et n'annoncera peut-être rien
+        else if (seule && GetTickCount() - t > 200) Plus_tard(150, [t] { if (g_haut == t && !g_traite && !g_tenue) ToucheMenu(t); }); }
     else if (!haut && k != 0xE8 && k != 0xFF) { g_brutSeule = false; if (!WinTenue()) g_tenue = false; }
     if (g_prises && !win && !haut && !g_crochet && CtrlMaj()) { g_crochet = SetWindowsHookExW(WH_KEYBOARD_LL, Crochet, GetModuleHandleW(nullptr), 0); return; }
     if (win && !haut) { if (!g_crochet) g_seule = true; if (!g_crochet && !(g_crochet = SetWindowsHookExW(WH_KEYBOARD_LL, Crochet, GetModuleHandleW(nullptr), 0))) Journal(L"flèches : refusées (%u)", GetLastError()); }

@@ -92,7 +92,7 @@ struct Projection : Fenetre {
     void Touche(UINT k) override { if (k == VK_ESCAPE || k == VK_F4) Cacher(); else if (k == VK_LEFT) choix = (choix + 3) % 4; else if (k == VK_RIGHT || k == VK_TAB || k == 'P') choix = (choix + 1) % 4; else if (k == VK_RETURN) { Aller(choix); return; } Redessiner(); }
 };
 int FenetreProjection() {
-    if (HWND a = FindWindowW(L"Nacre.Surface", L"Projeter")) { PostMessageW(a, WM_KEYDOWN, 'P', 0); return 0; }
+    if (HWND a = FindWindowW(L"Nacre.Surface", L"Projeter"); a && IsWindowVisible(a)) { PostMessageW(a, WM_KEYDOWN, 'P', 0); return 0; }
     Fil(); static Projection p; p.la = Projection::Actuel(); for (int i = 0; i < 4; i++) if (p.la == (1u << i)) p.choix = i; p.Creer(WS_EX_TOOLWINDOW); p.Centrer(620, 214); p.Montrer(!g_essai); return Boucle_();
 }
 
