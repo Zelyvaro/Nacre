@@ -24,7 +24,8 @@ void CatalogueRafraichir() {
     HANDLE h = Lancer(L"--catalogue");
     if (h) std::thread([h] { WaitForSingleObject(h, 60000); CloseHandle(h); DansInterface([] { CatalogueLire(); FenetresRelire(); ToutRedessiner(); }); }).detach();
 }
-const App* AppParId(const wstring& id) { for (auto& a : g_apps) if (!_wcsicmp(a.id.c_str(), id.c_str())) return &a; return nullptr; }
+void ClesOublier() { g_cles.clear(); }
+const App* AppParId(const wstring& id) { if (id.rfind(L"fichier:", 0) == 0) return AppFichier(id); for (auto& a : g_apps) if (!_wcsicmp(a.id.c_str(), id.c_str())) return &a; return nullptr; }
 void LancerApp(const wstring& id) {
     auto a = AppParId(id);
     if (id.rfind(L"fichier:", 0) == 0) Ouvrir(id.substr(8));
@@ -58,6 +59,7 @@ static wstring CleDe(HWND h) {
     DWORD pid = 0; GetWindowThreadProcessId(h, &pid);
     wstring exe = Bas(CheminDuProcessus(pid)), cle;
     if (!id.empty()) if (auto a = AppParId(id)) cle = L"app:" + a->id; if (cle.empty() && (id.rfind(L"Nacre.", 0) == 0 || id.rfind(L"Microsoft.WindowsCalculator", 0) == 0)) cle = L"app:" + id;
+    if (cle.empty()) if (wstring e = EpingleDuProgramme(exe); !e.empty()) cle = L"app:" + e;
     if (cle.empty()) {
         // même exe, sinon même nom : Discord s'ouvre par Update.exe, les jeux Steam et Epic par une adresse
         const App* mieux = nullptr; int note = 0;

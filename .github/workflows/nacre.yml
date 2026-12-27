@@ -18,6 +18,7 @@ jobs:
         include:
           - { machine: windows-latest, essai: essai-reel }
           - { machine: windows-latest, essai: essai-souris }
+          - { machine: windows-latest, essai: essai-epingler }
           - { machine: windows-latest, essai: essai-habits }
           - { machine: windows-11-arm, essai: essai-store }
           - { machine: windows-11-arm, essai: essai-habits }

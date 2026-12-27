@@ -40,6 +40,7 @@ void FantomeMontrer(const vector<wstring>& sources, int n, const vector<POINT>& 
 void FantomeSerrer(bool oui);                                 // au-dessus d'un dossier, les icônes se rassemblent
 void FantomeSuivre();
 void FantomeCacher();
+bool FantomeLa();
 
 // Côté bureau
 void BureauVers(const wstring& chemin, const wstring& comme);  // prendra la place de cet élément

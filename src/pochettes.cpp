@@ -149,6 +149,7 @@ void FantomeMontrer(const vector<wstring>& s, int n, const vector<POINT>& pl) {
 }
 void FantomeSerrer(bool o) { if (g_fantome && g_fantome->visible && g_fantome->serre != o && g_fantome->pl.size() > 1) { g_fantome->serre = o; g_fantome->Redessiner(); } }
 void FantomeSuivre() { if (!g_fantome || !g_fantome->visible) return; POINT p; GetCursorPos(&p); if (p.x - g_fantome->ox != g_fantome->X || p.y - g_fantome->oy != g_fantome->Y) g_fantome->Bouger(p.x - g_fantome->ox, p.y - g_fantome->oy); }
+bool FantomeLa() { return g_fantome && g_fantome->visible; }
 void FantomeCacher() { if (g_fantome) g_fantome->Cacher(false); }
 
 // ── Panneau ──

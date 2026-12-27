@@ -31,7 +31,7 @@ static int Catalogue() {
 
 // ── Icônes ──
 static bool UneIcone(const wstring& s) {
-    constexpr int N = 64; wstring p = s.rfind(L"app:", 0) == 0 ? L"shell:AppsFolder\\" + s.substr(4) : s.rfind(L"::", 0) == 0 ? L"shell:" + s : s; ComPtr<IShellItemImageFactory> f; HBITMAP b = nullptr;
+    constexpr int N = 64; wstring p = s.rfind(L"app:fichier:", 0) == 0 ? s.substr(12) : s.rfind(L"app:", 0) == 0 ? L"shell:AppsFolder\\" + s.substr(4) : s.rfind(L"::", 0) == 0 ? L"shell:" + s : s; ComPtr<IShellItemImageFactory> f; HBITMAP b = nullptr;
     if (FAILED(SHCreateItemFromParsingName(p.c_str(), nullptr, IID_PPV_ARGS(&f)))) return false; if (FAILED(f->GetImage({ N, N }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, &b)) && FAILED(f->GetImage({ N, N }, SIIGBF_ICONONLY, &b))) return false;
     BITMAP bm; GetObjectW(b, sizeof bm, &bm); int w = bm.bmWidth, h = abs(bm.bmHeight); vector<uint32_t> px(w * h); BITMAPINFO bi{}; bi.bmiHeader = { sizeof(BITMAPINFOHEADER), w, -h, 1, 32 }; HDC dc = GetDC(nullptr); GetDIBits(dc, b, 0, h, px.data(), &bi, DIB_RGB_COLORS); ReleaseDC(nullptr, dc); DeleteObject(b);
     // les vieilles icônes arrivent sans transparence ; les icônes du Store ont une grande marge vide : on recadre
@@ -158,7 +158,7 @@ static int Menu(const vector<wstring>& v, int x, int y, HWND retour, const wstri
     if (v.size() == 1 && v[0][0] != L':' && IdDe(v[0]).empty()) { e.push_back({ nullptr, L"", {} }); e.push_back({ "crayon", L"Renommer", [&c] { c = 0x7100; } }); } else if (v.size() > 1 && !retour) { e.push_back({ nullptr, L"", {} }); e.push_back({ "grille", L"Regrouper", [&c] { c = 0x7101; } }); } if (e.empty()) return 1;
     MenuPetit(x, y, e); auto s = MenuPetitSurface(); MSG g; while ((s->visible || s->phase) && GetMessageW(&g, nullptr, 0, 0) > 0) { TranslateMessage(&g); DispatchMessageW(&g); }
     wchar_t vb[64] = L""; if (c > 0 && c < 0x7000) m->GetCommandString(c - 1, GCS_VERBW, nullptr, (LPSTR)vb, 64);
-    if (c == 0x7110) return Montrer_(Emplacement(v[0])); if (c == 0x7111) return Raccourci(v[0]); if (c == 0x7112) { Dire((suite == L"m1" ? L"detacher\t" : L"epingler\t") + IdDe(v[0])); return 0; } if (c == 0x7113) { Dire(L"sortir\t" + suite.substr(2) + L"\t" + v[0]); return 0; }
+    if (c == 0x7110) return Montrer_(Emplacement(v[0])); if (c == 0x7111) return Raccourci(v[0]); if (c == 0x7112) { Dire((suite == L"m1" ? L"detacher\t" : L"epingler\t") + (IdDe(v[0]).empty() ? L"fichier:" + v[0] : IdDe(v[0]))); return 0; } if (c == 0x7113) { Dire(L"sortir\t" + suite.substr(2) + L"\t" + v[0]); return 0; }
     if (c > 0 && c < 0x7000 && (c == defaut || !_wcsicmp(vb, L"open"))) c = retour ? 0x7121 : 0x7120; if (c > 0x7120 && c < 0x7130) { AllowSetForegroundWindow(ASFW_ANY); PostMessageW(retour, WM_APP + 53, c - 0x7120, 0); return 0; }
     if (c == 0x7120) { for (auto& f : v) if (v.size() > 1) Ouvrir(f); if (v.size() == 1) return Ouvre(v[0], L""); return 0; } if (!_wcsicmp(vb, L"uninstall")) return Ouvre(L"ms-settings:appsfeatures", L"");
     if (!_wcsicmp(vb, L"openas") && v.size() == 1) return FenetreAvec(v[0]);

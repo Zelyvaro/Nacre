@@ -8,6 +8,10 @@ extern vector<App> g_apps;
 void CatalogueLire();
 void CatalogueRafraichir();                      // relance le recensement en arrière-plan
 const App* AppParId(const wstring& id);
+const App* AppFichier(const wstring& id);        // « fichier:<chemin> » vu comme une app
+wstring EpingleDe(const wstring& fichier);       // ce qu'on épingle quand on lâche ce fichier sur la barre
+wstring EpingleDuProgramme(const wstring& exe);
+void ClesOublier();                              // les fenêtres ouvertes retrouvent leur app
 void LancerApp(const wstring& id);
 
 // ── Fenêtres ouvertes ──
@@ -39,6 +43,7 @@ void BarresRefaire();                            // écrans ou réglages changé
 void BarresRedessiner();
 void BarrePochette(const wstring& cle);          // ouvre un dossier de la barre
 RECT AncreMenu(const Moniteur& m);               // zone libre au-dessus de la barre
+void BarreAccueil(bool oui);                     // une icône du bureau est tenue : le bas de l'écran la reçoit
 void BarreMontrer(bool force);                   // barre rangée ou jeu : la faire revenir
 bool PanneauOuvert();
 
