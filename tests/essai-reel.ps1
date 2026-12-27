@@ -29,7 +29,7 @@ $dos = Join-Path $PWD 'essai'; New-Item -ItemType Directory -Force $dos | Out-Nu
 $exe = Join-Path $PWD 'dist\Nacre-Setup.exe'; $pose = "$env:LOCALAPPDATA\Programs\Nacre\Nacre.exe"; $logon = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Winlogon'
 $rien = [NullString]::Value; $script:rate = 0; $lignes = [Collections.Generic.List[string]]::new()
 function Dire($t) { $lignes.Add($t); Write-Host $t }
-function Voir($nom, $ok, $detail = '') { if ($ok) { Dire "OK    $nom $detail" } else { $script:rate++; Dire "RATE  $nom $detail" } }
+function Voir($nom, $ok, $detail = '') { if ($ok) { Dire "OK    $nom $detail" } else { $script:rate++; Dire "RATE  $nom $detail"; Write-Host "::error::$nom | $detail" } }
 function Image($nom) { try { $s = [Windows.Forms.SystemInformation]::VirtualScreen; $b = [Drawing.Bitmap]::new($s.Width, $s.Height); $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($s.X, $s.Y, 0, 0, $b.Size); $b.Save("$dos\$nom.png"); $g.Dispose(); $b.Dispose() } catch { Dire "image $nom : $_" } }
 function Attendre([scriptblock]$c, $s = 10) { $f = (Get-Date).AddSeconds($s); while ((Get-Date) -lt $f) { if (& $c) { return $true }; Start-Sleep -Milliseconds 150 }; return [bool](& $c) }
 # comme un vrai clavier : code matériel, et marque « étendue » pour Windows et les flèches
