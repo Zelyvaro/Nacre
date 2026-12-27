@@ -17,7 +17,9 @@ extern vector<Fen> g_fen;                        // la plus récente en premier
 extern HWND g_active;
 void FenetresRelire();
 bool FenetreValable(HWND h);
-vector<Groupe> Groupes(HMONITOR mon = nullptr);  // épinglées puis ouvertes
+vector<Groupe> Groupes(HMONITOR mon = nullptr);  // dans l'ordre de la barre
+void GroupeDeplacer(const wstring& cle, const wstring& repere, bool apres);   // glissée dans la barre
+void EpinglerIci(const wstring& id);             // l'app garde la place qu'elle a dans la barre
 void Activer(HWND h);
 void Basculer(HWND h);                           // active, ou réduit si déjà devant
 bool PleinEcran(HMONITOR m);
@@ -54,7 +56,8 @@ void Pastille(const char* icone, const wstring& texte, float niveau);  // volume
 void Avis_(const wstring& app, const wstring& titre, const wstring& texte, const wstring& source, Fn clic);
 struct UnAvis { wstring app, titre, texte, source, quand; unsigned id; int64_t ne = 0; };
 extern vector<UnAvis> g_avis; void CalendrierSuivre();
-void MenuAlim(int x, int y);
+void MenuAlim();                                 // écran d'arrêt, sur tous les écrans
+bool ArretLa(); void ArretFermer(); void ToucheMenu(); extern double g_menuPerdu;   // quand le menu s'est fermé faute d'être devant
 void Alim(int quoi);                             // 0 verrou, 1 veille, 2 session, 3 redémarrer, 4 arrêter
 void BasculeSuivante(bool arriere);              // Alt + Tab
 
@@ -101,6 +104,7 @@ void BureauDebut();
 void BureauRefaire();
 void BureauMontrer();                            // Win + D
 void BureauRelire();
+ComPtr<ID2D1Bitmap> BureauFlou(const Moniteur& m, float sombre);
 
 // ── Mises à jour ──
 void MajDebut();

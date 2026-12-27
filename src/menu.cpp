@@ -24,7 +24,7 @@ struct Menu : Surface {
         Plus_tard(40, [this] {
             if (!visible || active) return; if (MenuDehors()) { Plus_tard(110, [this] { Perdu(); }); return; }
             DWORD p = 0; GetWindowThreadProcessId(GetForegroundWindow(), &p);
-            if (p != GetCurrentProcessId()) Cacher();
+            if (p != GetCurrentProcessId()) { g_menuPerdu = Maintenant(); Cacher(); }
         });
     }
     void Ferme() override { res.clear(); if (pr.tire) FantomeCacher(); pr = {}; }
@@ -172,7 +172,7 @@ struct Menu : Surface {
         g.Texte(nom, Boite(x + 46, bas + 8, 260, 50), 14, 600, T.texte);
         float bx = x + w - 44;
         auto rond = [&](int id, const char* ic, Fn f) { g.Plein(Boite(bx, bas + 13, 40, 40), 14, Fondu(T.plein, Sur(id))); g.Icone(ic, bx + 20, bas + 33, 19, T.texte); Ajouter(id, Boite(bx, bas + 13, 40, 40), f); bx -= 44; };
-        rond(50, "alim", [this] { POINT q = Ecran(L() - MG - 60, Ha() - MG - 60); MenuAlim(q.x, q.y); });
+        rond(50, "alim", [] { MenuAlim(); });
         rond(51, "reglages", [this] { Faire([] { Outil(L"--reglages"); }); });
         rond(52, "dossier", [this] { Faire([] { Ouvrir(L"explorer.exe"); }); });
     }

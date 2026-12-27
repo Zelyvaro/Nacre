@@ -95,6 +95,23 @@ void FenetresRelire() {
     if (g_active) g_clignote.erase(g_active);
 }
 
+// Ordre choisi en glissant les icônes. Les épinglées suivent R.epingles ; une app seulement ouverte reste à côté de sa voisine de gauche.
+static vector<wstring> g_places;
+static void Ordonner(vector<Groupe>& r) {
+    if (g_places.empty()) return; vector<Groupe> f, reste; for (auto& g : r) (g.epingle ? f : reste).push_back(std::move(g));
+    auto la = [&](const wstring& c) { for (size_t i = 0; i < f.size(); i++) if (f[i].cle == c) return (int)i; return -1; };
+    for (size_t i = 0; i < g_places.size(); i++) { auto g = std::find_if(reste.begin(), reste.end(), [&](auto& x) { return x.cle == g_places[i]; }); if (g == reste.end()) continue; int p = -1; for (size_t j = i; j-- > 0 && p < 0;) p = la(g_places[j]); f.insert(f.begin() + p + 1, std::move(*g)); reste.erase(g); }
+    for (auto& g : reste) f.push_back(std::move(g)); r.swap(f);
+}
+void GroupeDeplacer(const wstring& cle, const wstring& repere, bool apres) {
+    if (cle == repere) return; auto r = Groupes(); g_places.clear(); for (auto& g : r) if (g.cle != cle) g_places.push_back(g.cle); auto i = std::find(g_places.begin(), g_places.end(), repere); if (i == g_places.end()) return; g_places.insert(i + (apres ? 1 : 0), cle);
+    // les épinglées visibles échangent leurs places entre elles, celles qu'on ne voit pas gardent la leur
+    vector<wstring> n; for (auto& c : g_places) for (auto& g : r) if (g.cle == c && g.epingle) n.push_back(g.id); size_t k = 0; for (auto& e : R.epingles) { bool vue = false; for (auto& g : r) if (g.epingle && g.id == e) vue = true; if (vue && k < n.size()) e = n[k++]; }
+}
+void EpinglerIci(const wstring& id) {
+    auto r = Groupes(); auto p = R.epingles.end(); bool la = false; for (auto& g : r) { if (g.epingle) { if (!la) p = std::find(R.epingles.begin(), R.epingles.end(), g.id); } else if (g.id == id) { la = true; if (p == R.epingles.end()) p = R.epingles.begin(); else ++p; } }
+    R.epingles.insert(la ? p : R.epingles.end(), id); R.Ecrire();
+}
 vector<Groupe> Groupes(HMONITOR mon) {
     vector<Groupe> r;
     for (auto& e : R.epingles) {
@@ -117,7 +134,7 @@ vector<Groupe> Groupes(HMONITOR mon) {
         g->fen.push_back(w);
         if (g_clignote.count(w.h)) g->clignote = true;
     }
-    return r;
+    Ordonner(r); return r;
 }
 
 // ── Actions ──

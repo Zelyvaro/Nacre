@@ -60,7 +60,7 @@ struct Surface {
     int X = 0, Y = 0, W = 0, H = 0;               // pixels
     float ech = 1;                                // échelle de l'écran
     bool visible = false, topmost = true, active = false;
-    float alpha = 1, decal = 0;                   // animation d'ouverture
+    float alpha = 1, decal = 0, elan = 12;        // animation d'ouverture ; elan : de combien elle monte
     bool cadre = false;                           // vraie fenêtre : bords, agrandissement, place dans la barre
     float minL = 520, minH = 360;
     vector<Zone> zones;

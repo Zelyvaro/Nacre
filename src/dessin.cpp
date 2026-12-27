@@ -486,7 +486,7 @@ void Surface::Placer(int x, int y, int w, int ht) { if (cadre && h) { SetWindowP
 void Surface::Montrer(bool activer) {
     zones.clear(); survol = appui = 0; souris = { -9999, -9999 };
     if (cadre) { alpha = 1; decal = 0; phase = 0; visible = true; ShowWindow(h, activer ? SW_SHOWNORMAL : SW_SHOWNOACTIVATE); Rendre(); if (activer) { SetForegroundWindow(h); SetFocus(h); } return; }
-    alpha = 0; decal = 12; phase = 1; debut = Maintenant(); visible = true;
+    alpha = 0; decal = elan; phase = 1; debut = Maintenant(); visible = true;
     Rendre();
     ShowWindow(h, activer ? SW_SHOW : SW_SHOWNOACTIVATE);
     SetWindowPos(h, topmost ? HWND_TOPMOST : HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -545,7 +545,7 @@ void Surface::Rendre() {
 void Surface::Tick() {
     if (phase) {
         float t = (float)std::min(1., (Maintenant() - debut) / (phase == 1 ? .20 : .12)), e = 1 - powf(1 - t, 3);
-        if (phase == 1) { alpha = e; decal = 12 * (1 - e); } else { alpha = 1 - e; decal = 6 * e; }
+        if (phase == 1) { alpha = e; decal = elan * (1 - e); } else { alpha = 1 - e; decal = elan / 2 * e; }
         if (t >= 1) { if (phase == 2) { ShowWindow(h, SW_HIDE); alpha = 1; } phase = 0; }
         if (propre || !visible) Pousser(false);
     }

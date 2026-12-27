@@ -267,7 +267,7 @@ void PochetteMenu(const wstring& k, int x, int y, RECT o, bool au) {
 void PochettesChange() { BureauRelire(); BarresRedessiner(); if (MenuSurface()) MenuSurface()->Redessiner(); if (Pv()->visible && !Pv()->replie) Pv()->Relire(); }
 
 void Commande(const wstring& s) {
-    auto c = Couper(s, L'\t'); if (c.size() < 2) return; if (c[0] == L"epingler" && !Epinglee(c[1])) { R.epingles.push_back(c[1]); R.Ecrire(); } else if (c[0] == L"detacher") Desepingler(c[1]);
+    auto c = Couper(s, L'\t'); if (c.size() < 2) return; if (c[0] == L"epingler" && !Epinglee(c[1])) EpinglerIci(c[1]); else if (c[0] == L"detacher") Desepingler(c[1]);
     else if (c.size() > 2 && c[0] == L"sortir") { auto p = PochetteDe(c[1]); if (!p) return; if (p->lieu == L'b') BureauVers(c[2], c[1]); PochetteSortir(c[1], c[2]); } else if (c.size() > 2 && c[0] == L"renommer") { if (Pv()->visible) Pv()->Cacher(); BureauRenommerMembre(c[1], c[2]); return; } PochettesChange();
 }
 void PhotosPochettes(const wstring& d) {

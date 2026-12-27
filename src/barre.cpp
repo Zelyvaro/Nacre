@@ -14,8 +14,8 @@ struct Bord : Surface {                          // fine bande au bas de l'écra
 struct Barre : Surface {
     Moniteur m; bool pleinEcran = false, rangee = false; Bord bord;
     float glisse = 0;                            // 0 posée, 1 rangée
-    int prisId = 0; float prisX = 0; bool tire = false; wstring fus; double fusDep = 0;   // app sur laquelle on s'arrête : elles formeront un dossier
-    struct Casier { int id; wstring cle; bool ep, poch; float x, c; }; vector<Casier> casiers; float iy = 0;
+    int prisId = 0; float prisX = 0, prisD = 0, fixeX = 0; double fixeT = 0; bool tire = false, seul = false; wstring prisCle, fus; double fusDep = 0;   // app sur laquelle on s'arrête : elles formeront un dossier
+    struct Casier { int id; wstring cle, gr; bool ep, poch; float x, c; }; vector<Casier> casiers; float iy = 0;
     double survolDepuis = 0; int survolId = 0;
     const wchar_t* Nom() override { return L"Barre Nacre"; }
     float Taille() const { return (float)R.taille; }
@@ -81,16 +81,16 @@ struct Barre : Surface {
         ax = Anim(900002, ax, 18); aw = Anim(900003, aw, 18);
         ilot(Boite(ax, y, aw, t));
         float ic = std::min(t * .54f, c * .68f), x = ax + 4;
-        for (auto& a : gr) {
+        auto peindre = [&](const Groupe& a, float x) {
             int id = 1000 + (int)(Empreinte(a.cle) % 100000000);
             float xa = Anim(id + 200000000, x - ax, 20) + ax;
-            if (tire && prisId == id) xa = souris.x / ech - c / 2;
+            float tenu = Anim(id + 700000000, tire && prisId == id ? 1.f : 0.f, 18); if (tire && prisId == id) { xa = std::clamp(souris.x / ech - prisD - c / 2, ax + 2, ax + aw - c - 2); anims[id + 200000000] = xa - ax; }
             bool act = false; for (auto& f : a.fen) if (f.h == g_active) act = true;
             float s = Sur(id), k = Anim(id + 400000000, act ? 1.f : 0.f), ap = Anim(id + 600000000, appui == id ? 1.f : 0.f, 30);
             Rf z = Boite(xa, y, c, t);
-            g.Plein(Boite(xa + 2, y + 4, c - 4, t - 8), ray - 3, Fondu(T.plein, std::max(s, k * .9f)));
-            float i = ic * (1 + s * .07f - ap * .10f), cy = y + t / 2 - 1.5f, ff = Anim(-id, !fus.empty() && fus == a.id && Maintenant() - fusDep > .12 ? 1.f : 0.f, 18); if (!fus.empty() && fus == a.id && ff < .99f) bouge = true;
-            casiers.push_back({ id, a.id, a.epingle, !a.membres.empty(), ax + 4 + (float)casiers.size() * c, c });
+            if (tenu > .01f) { Rf q = Boite(xa + 2, y + 4 - 2 * tenu, c - 4, t - 8); g.Ombre(q, ray - 3, 9 * tenu, .34f * tenu); g.Plein(q, ray - 3, Fondu(T.carte, tenu)); }
+            g.Plein(Boite(xa + 2, y + 4 - 2 * tenu, c - 4, t - 8), ray - 3, Fondu(T.plein, std::max({ s, k * .9f, tenu })));
+            float i = ic * (1 + s * .07f - ap * .10f * (1 - tenu) + .10f * tenu), cy = y + t / 2 - 1.5f - 2 * tenu, ff = Anim(-id, !fus.empty() && fus == a.id && Maintenant() - fusDep > .12 ? 1.f : 0.f, 18); if (!fus.empty() && fus == a.id && ff < .99f) bouge = true;
             if (ff > .01f) { float z = ic * (.8f + .42f * ff); Rf q = Boite(xa + c / 2 - z / 2, cy - z / 2, z, z); g.Plein(q, z * .29f, Fondu(T.plein, ff)); g.NacreContour(q, z * .29f, ff, 1.5f); if (a.membres.empty()) i *= 1 - .42f * ff; else i *= 1 + .1f * ff; }
             if (!a.membres.empty()) { float z = i * 1.16f; PeindrePochette(g, Boite(xa + c / 2 - z / 2, cy - z / 2, z, z), a.membres, a.teinte, false, 1, s); }
             else if (g.App(a.source, Boite(xa + c / 2 - i / 2, cy - i / 2, i, i))) {}
@@ -105,13 +105,15 @@ struct Barre : Surface {
             Groupe q = a;
             Ajouter(id, z, [this, q] { if (tire) return; if (!q.membres.empty()) Dossier_(q.id); else Clic(q); }, [this, q, xa, c] { if (!q.membres.empty()) { RECT o = Tuile(q.id); ApercuFermer(true); PochetteMenu(q.id, Ecran(xa + c / 2, 0).x - (int)(120 * ech), m.r.bottom - (int)((Taille() + 14) * ech), o, true); } else MenuApp(q, Ecran(xa + c / 2, 0).x); }, [q] { if (!q.id.empty() && q.membres.empty()) LancerApp(q.id); });
             zones.back().glisse = [this, q, id](float mx, float) { Tirer(q, id, mx); };
-            if (survol == id && survolId != id) {
+            if (survol == id && survolId != id && !tire) {
                 survolId = id; survolDepuis = Maintenant();
                 int cx = Ecran(xa + c / 2, 0).x, ht = Ecran(0, y).y;
                 Plus_tard(g_apercu ? 60 : 380, [this, q, id, cx, ht] { if (survol == id && !appui && !PanneauOuvert()) Apercu(q, cx, ht - (int)(10 * ech)); });
             }
-            x += c;
-        }
+        };
+        for (auto& a : gr) casiers.push_back({ 1000 + (int)(Empreinte(a.cle) % 100000000), a.id, a.cle, a.epingle, !a.membres.empty(), ax + 4 + (float)casiers.size() * c, c });
+        size_t pris = gr.size(); for (size_t n = 0; n < gr.size(); n++) if (tire && casiers[n].id == prisId) pris = n; else peindre(gr[n], x + n * c);
+        if (pris < gr.size()) { Suivre(souris.x / ech); peindre(gr[pris], x + pris * c); bouge = true; }   // celle qu'on tient passe devant les autres
         if (survol < 1000) { if (survolId) ApercuFermer(); survolId = 0; }
     }
     static bool g_apercu;
@@ -131,21 +133,21 @@ struct Barre : Surface {
         for (size_t i = 0; i < q.fen.size(); i++) if (q.fen[i].h == g_active) { k = i; dedans = true; }
         Activer(q.fen[dedans ? (k + 1) % q.fen.size() : 0].h);
     }
+    // Une icône tenue suit la souris et les autres s'écartent. Immobile sur une voisine épinglée, elle propose un dossier.
     void Tirer(const Groupe& q, int id, float mx) {
-        if (prisId != id) { prisId = id; prisX = mx; tire = false; }
-        if (q.id.empty() || (!tire && fabsf(mx - prisX) < 8)) return;
-        if (!tire) { tire = true; ApercuFermer(true); }
-        wstring f; Viser_(mx, q.id, f); if (!q.membres.empty()) f.clear(); Fusion(f); if (!f.empty() || !q.epingle) return;
-        // place visée parmi les épinglées
-        vector<Zone> zs = zones; int cible = 0;
-        for (auto& z : zs) if (z.id >= 1000 && z.id != id && (z.r.left + z.r.right) / 2 < mx) cible++;
-        auto i = std::find(R.epingles.begin(), R.epingles.end(), q.id);
-        if (i == R.epingles.end()) return;
-        int de = (int)(i - R.epingles.begin()); cible = std::min(cible, (int)R.epingles.size() - 1);
-        if (de != cible) { wstring e = *i; R.epingles.erase(i); R.epingles.insert(R.epingles.begin() + cible, e); BarresRedessiner(); }
+        if (prisId != id) { prisId = id; prisX = mx; prisCle = q.cle; seul = q.id.empty() || !q.membres.empty(); prisD = 0; for (auto& k : casiers) if (k.id == id) prisD = mx - k.x - k.c / 2; tire = false; }
+        if (tire || fabsf(mx - prisX) < 5) return;
+        tire = true; fixeX = mx; fixeT = Maintenant(); ApercuFermer(true);
+    }
+    void Suivre(float mx, bool fin = false) {
+        int i = -1, n = (int)casiers.size(); for (int k = 0; k < n; k++) if (casiers[k].gr == prisCle) i = k; if (i < 0) return;
+        if (fabsf(mx - fixeX) > 4) { fixeX = mx; fixeT = Maintenant(); } float cx = mx - prisD, c = casiers[i].c, marge = fin ? 0 : c * .24f; auto mil = [&](int k) { return casiers[k].x + c / 2; };
+        int but = i; while (but + 1 < n && cx > mil(but + 1) + marge) but++; while (but > 0 && cx < mil(but - 1) - marge) but--;
+        if (but != i) { GroupeDeplacer(prisCle, casiers[but].gr, but > i); if (!fus.empty()) Fusion(L""); for (auto& b : g_barres) if (b.get() != this) b->Redessiner(); return; }
+        wstring f; if (!seul && Maintenant() - fixeT > .4) for (int k = 0; k < n; k++) if (k != i && casiers[k].ep && fabsf(cx - mil(k)) <= marge) f = casiers[k].cle; if (!fin && f != fus) Fusion(f);
     }
     void Epingler(const wstring& id, bool oui) {
-        if (!oui) Desepingler(id); else if (!Epinglee(id)) { R.epingles.push_back(id); R.Ecrire(); }
+        if (!oui) Desepingler(id); else if (!Epinglee(id)) EpinglerIci(id);
         BarresRedessiner();
     }
     void MenuApp(const Groupe& q, int cx) {
@@ -172,7 +174,7 @@ struct Barre : Surface {
             { "reglages", L"Réglages de Nacre", [] { Outil(L"--reglages"); } },
         });
     }
-    void Message_Relache() { if (tire) { if (Armee()) { wstring q; for (auto& k : casiers) if (k.id == prisId) q = k.cle; if (!q.empty()) { PochetteReunir(L'm', fus, { q }); PochettesChange(); } } fus.clear(); R.Ecrire(); Plus_tard(30, [this] { tire = false; prisId = 0; Redessiner(); }); } else prisId = 0; }
+    void Message_Relache() { if (tire) { if (Armee()) { wstring q; for (auto& k : casiers) if (k.id == prisId) q = k.cle; if (!q.empty()) { PochetteReunir(L'm', fus, { q }); PochettesChange(); } } else Suivre(souris.x / ech, true); fus.clear(); R.Ecrire(); Plus_tard(30, [this] { tire = false; prisId = 0; BarresRedessiner(); }); } else prisId = 0; }
     LRESULT Message(UINT ms, WPARAM w, LPARAM, bool& fait) override { if (ms == WM_LBUTTONUP) Message_Relache(); if (ms == WM_APP + 8) { fait = true; if (w >= casiers.size()) return 0; POINT p = Ecran(casiers[w].x + casiers[w].c / 2, iy + Taille() / 2); return MAKELRESULT(p.x, p.y); } return 0; }   // WM_APP + 8 : milieu d'une icône, pour les essais
     void Molette(float d) override { if (survol == 3) { VolumeMettre(std::clamp(Volume() + d * .02f, 0.f, 1.f)); BarresRedessiner(); } }
     void Sorti() override { if (R.cacher) Plus_tard(650, [this] { Etat(); }); ApercuFermer(); survolId = 0; }
@@ -186,7 +188,7 @@ struct Barre : Surface {
         bool r = R.cacher && !force && !dessus;
         if (r != rangee) { rangee = r; Redessiner(); }
         if (cache == visible) { if (cache) Cacher(false); else { visible = true; alpha = 1; decal = 0; Rendre(); ShowWindow(h, SW_SHOWNOACTIVATE); } }
-        if (!cache) SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        if (!cache && !ArretLa()) SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         bool veille = R.cacher && !pleinEcran;
         if (veille != bord.visible) { if (veille) { bord.visible = true; bord.Rendre(); ShowWindow(bord.h, SW_SHOWNOACTIVATE); } else bord.Cacher(false); }
     }
@@ -219,4 +221,10 @@ void BarreViser(POINT p) { float x; auto b = BarreSous(p, x); wstring f; if (b) 
 bool BarreDeposer(POINT p, const wstring& id, const wstring& de) {
     float x; auto b = BarreSous(p, x); wstring f; int place = 0; bool arme = false; if (b) { place = b->Viser_(x, L"", f); arme = f == b->fus && b->Armee(); } for (auto& o : g_barres) o->Fusion(L""); if (!b) return false;
     if (arme && f != id && f != de) PochetteReunir(L'm', f, { id }); else if (f != de || de.empty()) EpinglerA(id, de, place); return true;
+}
+// Une icône tenue puis déplacée, sans souris : l'ordre est écrit dans le journal
+void PhotosTirer(const wstring& d) {
+    if (g_barres.empty()) return; auto& b = *g_barres[0]; R.epingles.clear(); for (auto& a : g_apps) if (R.epingles.size() < 5 && a.id.find(L'!') == wstring::npos) R.epingles.push_back(a.id); for (int i = 0; i < 80; i++) { b.Rendre(); MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m); Sleep(40); } b.Photo(d + L"\\barre-0.png"); auto ordre = [&](const wchar_t* t) { wstring s; for (auto& k : b.casiers) s += (k.ep ? L" *" : L" ") + NomDe(k.gr); Journal(L"%s :%s", t, s.c_str()); }; ordre(L"avant"); if (b.casiers.size() < 4) return;
+    auto aller = [&](int de, float vers, const wchar_t* f) { auto k = b.casiers[de]; auto z = std::find_if(b.zones.begin(), b.zones.end(), [&](auto& z) { return z.id == k.id; }); auto g = z->glisse; float x0 = k.x + k.c / 2; for (int i = 0; i <= 30; i++) { float x = x0 + (vers - x0) * i / 30; b.souris = { (LONG)(x * b.ech), (LONG)(30 * b.ech) }; b.appui = b.survol = k.id; g(x, 30); b.dernier = Maintenant() - .016; b.Rendre(); } if (f) b.PhotoTelle(d + f); b.appui = 0; b.Message_Relache(); b.tire = false; b.prisId = 0; b.survol = 0; b.Photo(d + L"\\barre-fin.png"); };
+    int n = (int)b.casiers.size(); aller(0, b.casiers[2].x + b.casiers[2].c / 2 + 6, L"\\barre-tenue.png"); ordre(L"première vers la troisième"); aller(n - 1, b.casiers[1].x + b.casiers[1].c / 2, nullptr); ordre(L"dernière vers la deuxième"); aller(1, b.casiers[0].x + b.casiers[0].c / 2 - 2, nullptr); ordre(L"deuxième vers la première");
 }

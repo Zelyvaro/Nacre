@@ -83,6 +83,15 @@ static void Fonds() {
     }
 }
 
+// Le fond d'un écran, très flouté et assombri, en tout petit : étiré, il couvre l'écran d'arrêt
+ComPtr<ID2D1Bitmap> BureauFlou(const Moniteur& m, float sombre) {
+    constexpr int A = 96, B = 54; float v[B][A][3]{}; const uint32_t* px = nullptr; for (int i = 0; i < (int)g_mon.size() && i < (int)g_fonds.size(); i++) if (EqualRect(&g_mon[i].r, &m.r)) px = g_fonds[i].px;
+    int W = m.r.right - m.r.left, H = m.r.bottom - m.r.top; float s[3] = { 19, 14, 12 };
+    if (px) { for (int j = 0; j < B; j++) for (int i = 0; i < A; i++) { for (int k = 0; k < 64; k++) { uint32_t q = px[(size_t)std::min(H - 1, (j * 8 + k / 8) * H / (B * 8)) * W + std::min(W - 1, (i * 8 + k % 8) * W / (A * 8))]; for (int c = 0; c < 3; c++) v[j][i][c] += ((q >> (8 * c)) & 255) / 64.f; } }
+        for (int tour = 0; tour < 3; tour++) { static float t[B][A][3]; for (int sens = 0; sens < 2; sens++) { for (int j = 0; j < B; j++) for (int i = 0; i < A; i++) for (int c = 0; c < 3; c++) { float x = 0; for (int d = -2; d <= 2; d++) x += sens ? v[std::clamp(j + d, 0, B - 1)][i][c] : v[j][std::clamp(i + d, 0, A - 1)][c]; t[j][i][c] = x / 5; } memcpy(v, t, sizeof v); } } }
+    vector<uint32_t> o(A * B); for (int j = 0; j < B; j++) for (int i = 0; i < A; i++) { uint32_t q = 0xFF000000; for (int c = 0; c < 3; c++) q |= (uint32_t)std::clamp(v[j][i][c] * (1 - sombre) + s[c] * sombre + .5f, 0.f, 255.f) << (8 * c); o[j * A + i] = q; } return BitmapDe(o.data(), A, B);
+}
+
 // ── Dessin ──
 ID2D1DCRenderTarget* RenduBrut();
 // Verre dépoli : le fond d'écran sous la tuile, moyenné en 12 x 12 puis étiré
@@ -262,7 +271,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_RBUTTONUP: { FermerPanneaux(); int i = Sous(p); POINT e = p; ClientToScreen(h, &e); if (i < 0) { Deselect(); MenuFond(e); } else { if (!g_el[i].sel) { Deselect(); g_el[i].sel = true; Redes(i); } if (g_el[i].poch) { wstring k = g_el[i].chemin; PochetteMenu(k, e.x, e.y, TuileEcran(g_el[i]), false); } else MenuIcone(i, e); } return 0; }
     case WM_KEYDOWN:
         if (w == VK_RETURN) { for (auto& e : g_el) if (e.sel) { if (e.poch) { PochetteOuvrir(e.chemin, TuileEcran(e), false); break; } Ouvrir(e.chemin); } } else if (w == VK_F2) Renomme(); else if (w == VK_F5) { BureauRelire(); } else if (w == 'G' && GetKeyState(VK_CONTROL) < 0) Regrouper(); else if (w == VK_DELETE) { if (Choix()) Outil(L"--jeter " + Liste()); vector<wstring> po; for (auto& e : g_el) if (e.sel && e.poch) { po.push_back(e.chemin); g_vise = -1; } if (!po.empty()) { POINT q; for (auto& e : g_el) if (e.chemin == po[0]) { RECT r = TuileEcran(e); q = { r.right, r.bottom }; } DemanderJeter(po, q); } } else if (w == 'A' && GetKeyState(VK_CONTROL) < 0) { for (auto& e : g_el) e.sel = true; InvalidateRect(h, nullptr, FALSE); } else if (w == 'V' && GetKeyState(VK_CONTROL) < 0) Outil(L"--coller"); else if (w == 'C' && GetKeyState(VK_CONTROL) < 0 && Choix()) Outil(L"--copier " + Liste()); return 0;
-    case WM_SYSCOMMAND: if ((w & 0xFFF0) == SC_CLOSE) { POINT c; GetCursorPos(&c); MenuAlim(c.x, c.y); return 0; } break;
+    case WM_SYSCOMMAND: if ((w & 0xFFF0) == SC_CLOSE) { MenuAlim(); return 0; } break;
     case WM_CLOSE: return 0;
     case WM_TIMER: if (w == 3) Avancer(); return 0;
     case WM_APP + 5: Renomme(); return 0; case WM_APP + 6: Regrouper(); return 0; case WM_APP + 7: RangerGenres(); return 0;

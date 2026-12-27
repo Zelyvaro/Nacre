@@ -121,10 +121,19 @@ $o = Ou $d[0].id; Clic $o[0] $o[1] $true; Voir 'clic droit sur un dossier' (Atte
 $avantR = Get-Content "$don\pochettes.txt" -Raw; Clic 700 660 $true; [void](Attendre { Visible 'Petit menu Nacre' } 3); foreach ($i in 1..4) { Touches 0x28 }; Touches 0x0D; Voir 'rangement par genre' (Attendre { @(Dossiers 'b' | Where-Object nom -in 'Applications', 'Internet', 'Développement', 'Documents').Count -ge 1 } 10) "$((Dossiers 'b').nom -join ', ')"; Start-Sleep 2; Image '26-range'
 Clic 700 660 $true; [void](Attendre { Visible 'Petit menu Nacre' } 3); foreach ($i in 1..5) { Touches 0x28 }; Touches 0x0D; Start-Sleep 1; Voir 'rangement annulé' ((Get-Content "$don\pochettes.txt" -Raw) -eq $avantR)
 function Barre($i) { $r = [U]::SendMessageW([U]::FindWindowW('Nacre.Surface', 'Barre Nacre'), 0x8008, [IntPtr]$i, [IntPtr]::Zero).ToInt64(); , @([int]($r -band 0xFFFF), [int](($r -shr 16) -band 0xFFFF)) }
+# une icône tenue se déplace, les autres s'écartent
+function Epingles { @(Get-Content $ini -Encoding utf8 | Where-Object { $_ -like 'epingle=*' }) -join '|' }
+$e0 = (Epingles) -split '\|'; $c = (Barre 1)[0] - (Barre 0)[0]; $but = Barre 2; $but[0] += [int]($c * .4); Glisser (Barre 0) $but '26-deplacer'; Voir 'une icône de la barre se déplace vers la droite' ((Epingles) -eq (@($e0[1], $e0[2], $e0[0]) + @($e0 | Select-Object -Skip 3) -join '|')) (Epingles)
+$but = Barre 0; $but[0] -= [int]($c * .4); Glisser (Barre 2) $but; Voir 'et revient vers la gauche' ((Epingles) -eq ($e0 -join '|')) (Epingles); Voir 'sans former de dossier' (@(Dossiers 'm').Count -eq 0)
 Glisser (Barre 0) (Barre 1) '27-barre'; $m = Dossiers 'm'; Voir 'dossier dans la barre' ($m.Count -eq 1 -and $m[0].cles.Count -eq 2) "$($m[0].cles -join ', ')"; Voir 'il remplace les deux épingles' (@(Get-Content $ini -Encoding utf8 | Where-Object { $_ -like 'epingle=*' }).Count -eq 3)
 $x = Barre 0; Clic $x[0] $x[1]; Voir "il s'ouvre au-dessus de la barre" (Attendre { Visible 'Dossier Nacre' } 3); Start-Sleep 1; Image '28-barre-ouverte'; Touches 0x1B; Voir 'Échap le referme' (Attendre { -not (Visible 'Dossier Nacre') } 3); Start-Sleep 1; Touches 0x5B, 0x31; Voir "Win + 1 l'ouvre" (Attendre { Visible 'Dossier Nacre' } 3); Touches 0x1B; Start-Sleep 1
 Glisser (Barre 2) (Barre 0); $m = Dossiers 'm'; Voir 'une app de plus dans le dossier de la barre' ($m[0].cles.Count -eq 3); Touches 0x5B; [void](Attendre { Visible 'Menu Nacre' } 4); Start-Sleep 2; Image '29-menu'; Touches 0x1B; Touches 0x5B, 0x44
 $ap2 = Prive 'Nacre'; Dire "mémoire après les dossiers : $ap2 Mo"
+
+# ── Écran d'arrêt ──
+Touches 0x5B; [void](Attendre { Visible 'Menu Nacre' } 4); Start-Sleep 1; $r = New-Object U+R; [void][U]::GetWindowRect([U]::FindWindowW('Nacre.Surface', 'Menu Nacre'), [ref]$r); Clic ($r.Ri - 72) ($r.B - 59); Voir "le bouton du menu ouvre l'écran d'arrêt" (Attendre { Visible 'Arrêt Nacre' } 4); Voir 'le menu se referme' (Attendre { -not (Visible 'Menu Nacre') } 2); Start-Sleep 2; Image '29-arret'
+Touches 0x27; Start-Sleep 1; Image '29-arret-2'; Touches 0x1B; Voir 'Échap le quitte' (Attendre { -not (Visible 'Arrêt Nacre') } 3); Start-Sleep 1
+Touches 0x5B, 0x58; Voir "Win + X l'ouvre" (Attendre { Visible 'Arrêt Nacre' } 4); Start-Sleep 1; Touches 0x5B; Voir 'la touche Windows le quitte' (Attendre { -not (Visible 'Arrêt Nacre') } 3); Start-Sleep 1; Voir 'sans ouvrir le menu' (-not (Visible 'Menu Nacre')); Dire "mémoire après l'écran d'arrêt : $(Prive 'Nacre') Mo"
 
 # ── Île ──
 $don = "$env:LOCALAPPDATA\Nacre"; Voir "pas d'île quand il n'y a rien à dire" (-not (Visible 'Île Nacre'))

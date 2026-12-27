@@ -1,5 +1,5 @@
 // Raccourcis Windows, touches volume, réseau. Aucun crochet clavier en jeu : le seul vit le temps d'un Win + flèche.
-#include "interface.h"
+#include "panneau.h"
 #include <winsock2.h>
 #include <ws2ipdef.h>
 #include <iphlpapi.h>
@@ -16,6 +16,14 @@ static HHOOK g_crochet = nullptr; static const wchar_t* SESSION = L"Software\\Na
 static bool g_cedee = false, g_crochetWin = false, g_seule = false; static const ULONG_PTR MARQUE = 0x4E414352;
 static bool WinTenue() { return GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0; }
 static bool g_prises = false; void ClavierRaccourci(int id);
+// La touche Windows ouvre et referme le menu. Un même appui peut arriver par plusieurs voies (Windows, crochet, écoute), et le menu peut s'être fermé
+// tout seul entre l'appui et le relâchement : ce qu'il était au moment de l'appui décide, une seule fois.
+static bool g_tenue = false, g_brutSeule = false, g_traite = false, g_avant = false; static double g_dernier = 0, g_lache = -10; static DWORD g_fait = 0; double g_menuPerdu = -10;
+void ToucheMenu() {
+    bool appui = g_tenue || Maintenant() - g_lache < .4; if (appui) { if (g_traite) return; g_traite = true; }
+    g_fait = GetTickCount(); if (ArretLa()) { ArretFermer(); return; } auto m = MenuSurface(); bool la = m && m->visible;
+    if (appui ? g_avant : la) { if (la) m->Cacher(); } else if (!la) MenuBasculer();
+}
 static bool CtrlMaj() { return GetAsyncKeyState(VK_CONTROL) < 0 && GetAsyncKeyState(VK_SHIFT) < 0 && GetAsyncKeyState(VK_MENU) >= 0; }
 static LRESULT CALLBACK Crochet(int c, WPARAM w, LPARAM l) {
     if (c == HC_ACTION && g_crochetWin && ((KBDLLHOOKSTRUCT*)l)->dwExtraInfo != MARQUE) {
@@ -23,7 +31,7 @@ static LRESULT CALLBACK Crochet(int c, WPARAM w, LPARAM l) {
         if (!win) g_seule = false;
         else if (haut && g_seule) {      // une touche muette avant le relâchement : Windows n'ouvre pas son propre menu
             g_seule = false; INPUT t[3]{}; for (auto& x : t) { x.type = INPUT_KEYBOARD; x.ki.dwExtraInfo = MARQUE; x.ki.wVk = 0xE8; } t[1].ki.dwFlags = KEYEVENTF_KEYUP; t[2].ki.wVk = (WORD)k; t[2].ki.wScan = (WORD)MapVirtualKeyW(k, 0); t[2].ki.dwFlags = KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY;
-            if (SendInput(3, t, sizeof(INPUT)) == 3) { DansInterface([] { MenuBasculer(); }); return 1; }
+            if (SendInput(3, t, sizeof(INPUT)) == 3) { DansInterface(ToucheMenu); return 1; }
         }
     }
     if (c == HC_ACTION && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN)) {
@@ -40,6 +48,10 @@ static LRESULT CALLBACK Crochet(int c, WPARAM w, LPARAM l) {
 void ClavierBrut(LPARAM l) {
     RAWINPUT r; UINT n = sizeof r; if (GetRawInputData((HRAWINPUT)l, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) == (UINT)-1 || r.header.dwType != RIM_TYPEKEYBOARD) return;
     USHORT k = r.data.keyboard.VKey; bool haut = r.data.keyboard.Flags & RI_KEY_BREAK, win = k == VK_LWIN || k == VK_RWIN;
+    if (win && !haut) {
+        double t = Maintenant(); if (!g_tenue || t - g_dernier > 1.2) { auto m = MenuSurface(); g_tenue = g_brutSeule = true; g_traite = (int)(g_fait - (DWORD)GetMessageTime()) >= 0 && g_fait; g_avant = ArretLa() || (m && m->visible) || t - g_menuPerdu < .3; }   // l'écoute passe après les messages : l'appui a pu être déjà servi g_dernier = t;
+    } else if (win) { bool seule = g_tenue && g_brutSeule; g_tenue = false; g_lache = Maintenant(); if (seule && g_avant) ToucheMenu(); }
+    else if (!haut && k != 0xE8 && k != 0xFF) { g_brutSeule = false; if (!WinTenue()) g_tenue = false; }
     if (g_prises && !win && !haut && !g_crochet && CtrlMaj()) { g_crochet = SetWindowsHookExW(WH_KEYBOARD_LL, Crochet, GetModuleHandleW(nullptr), 0); return; }
     if (win && !haut) { if (!g_crochet) g_seule = true; if (!g_crochet && !(g_crochet = SetWindowsHookExW(WH_KEYBOARD_LL, Crochet, GetModuleHandleW(nullptr), 0))) Journal(L"flèches : refusées (%u)", GetLastError()); }
     else if (g_crochet && (win || !WinTenue()) && (win || !CtrlMaj())) { UnhookWindowsHookEx(g_crochet); g_crochet = nullptr; }   // aussi après Win + L, où le relâchement nous échappe
@@ -56,7 +68,7 @@ static bool ToucheWindows(HWND h) { auto f = (BOOL(WINAPI*)(HWND))GetProcAddress
 // Pressée seule, elle ouvre quand même le menu de Nacre, par le crochet qui n'existe que tant qu'elle est tenue.
 // Une fois l'explorateur reparti, Windows ne l'envoie plus par la voie normale : le crochet reste en service.
 void ClavierCeder() {
-    if (g_essai || g_cedee) return; g_cedee = g_crochetWin = true; RegEcrire(HKEY_CURRENT_USER, SESSION, L"Crochet", L"1"); if (!g_clav) return; Journal(L"touche Windows %s", ToucheWindows(nullptr) ? L"cédée" : L"gardée"); if (!g_fleches) Ecouter(g_clav);
+    if (g_essai || g_cedee) return; g_cedee = g_crochetWin = true; RegEcrire(HKEY_CURRENT_USER, SESSION, L"Crochet", L"1"); if (!g_clav) return; Journal(L"touche Windows %s", ToucheWindows(nullptr) ? L"cédée" : L"gardée");
 }
 bool ClavierCede() { return g_cedee; }
 void ClavierReprendre() { if (!g_cedee) return; g_cedee = false; if (!g_clav) return; ToucheWindows(nullptr); Journal(L"touche Windows %s", ToucheWindows(g_clav) ? L"reprise" : L"perdue"); }
@@ -65,13 +77,13 @@ void ClavierDebut(HWND h) {
     if (g_essai) return; g_clav = h;
     // la touche Windows seule arrive ici, comme pour l'explorateur
     if (!RegLire(HKEY_CURRENT_USER, SESSION, L"Crochet").empty()) g_crochetWin = true;
-    if (g_crochetWin) Ecouter(h); if (!g_cedee && !ToucheWindows(h)) Journal(L"touche Windows : refusée (%u)", GetLastError());
+    if (!g_cedee && !ToucheWindows(h)) Journal(L"touche Windows : refusée (%u)", GetLastError());
     LibererRaccourcis(); int rate = 0; for (auto& k : TOUCHES) if (!RegisterHotKey(h, k.id, k.mod, k.vk)) {
         rate++; Journal(L"raccourci %d refusé", k.id);
         if (k.id >= K_HAUT && k.id <= K_MDROITE) g_fleches = true; if (k.id == K_PROJ || k.id == K_TACHES) g_prises = g_fleches = true;
     }
     // Windows garde Win + flèches pour lui sans rien en faire : on les écoute à côté, sans passer devant les autres apps
-    if (g_fleches) { if (!Ecouter(h)) Journal(L"flèches : écoute refusée (%u)", GetLastError()); else Journal(L"flèches : écoute en place"); }
+    if (!Ecouter(h)) Journal(L"clavier : écoute refusée (%u)", GetLastError());
     for (int i = 1; i <= 9; i++) RegisterHotKey(h, K_CHIFFRE + i, MOD_WIN, '0' + i);
     Journal(L"clavier prêt, %d raccourci(s) refusé(s)", rate);
 }
@@ -85,7 +97,7 @@ void ClavierRaccourci(int id) {
     case K_VOLET: VoletBasculer(); break;
     case K_CAL: CalendrierBasculer(); break;
     case K_PARAM: Ouvrir(L"ms-settings:"); break;
-    case K_MENU2: { POINT p; GetCursorPos(&p); auto m = MoniteurDe(p); MenuAlim(m.r.left + 8, m.r.bottom - R.taille - 14); break; }
+    case K_MENU2: MenuAlim(); break;
     case K_REDUIRE: for (auto& f : g_fen) ShowWindowAsync(f.h, SW_SHOWMINNOACTIVE); break;
     case K_CAPTURE: case K_IMPR: CaptureEcran(); break;
     case K_TAB: case K_TABWIN: BasculeSuivante(false); break;

@@ -60,13 +60,9 @@ void MenuComplet(const vector<wstring>& v, POINT p, const wstring& suite) { wstr
 Surface* MenuPetitSurface() { return Unique<MenuP>(); }
 
 void Alim(int q) {
-    FermerPanneaux();
+    FermerPanneaux(); if (g_essai) return;
     static const wchar_t* a[] = { L"verrou", L"veille", L"session", L"redemarrer", L"arreter" };
     Outil(wstring(L"--alim ") + a[q]);
-}
-void MenuAlim(int x, int y) {
-    MenuPetit(x, y, { { "cadenas", L"Verrouiller", [] { Alim(0); } }, { "lune", L"Mettre en veille", [] { Alim(1); } }, { "sortie", L"Fermer la session", [] { Alim(2); } },
-        { nullptr, L"", {} }, { "redemarrer", L"Redémarrer", [] { Alim(3); } }, { "alim", L"Arrêter", [] { Alim(4); }, true } });
 }
 
 // ── Centre de contrôle ──
