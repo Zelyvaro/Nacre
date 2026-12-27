@@ -22,8 +22,8 @@ function Montre { @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$
 function Lancer_($a) { $p = Start-Process $exe $a -PassThru; if (-not $p.WaitForExit(90000)) { $p.Kill(); return 'trop long' }; $p.ExitCode }
 function Etat($cles) { $l = foreach ($c in $cles) { if (Test-Path $c) { @(Get-Item $c) + @(Get-ChildItem $c -Recurse -ErrorAction SilentlyContinue) | ForEach-Object { $k = $_; foreach ($n in $k.GetValueNames()) { "$($k.Name)|$n|$($k.GetValueKind($n))|$($k.GetValue($n, $null, 'DoNotExpandEnvironmentNames') -join ',')" } } } }; $l | Sort-Object }
 function Ecarts($a, $b) { @(Compare-Object @($a) @($b) | Select-Object -First 6 | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" }) -join ' ; ' }
-$machine = $fonts, "$expl\Shell Icons", "$expl\FolderDescriptions", 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI\BootAnimation'
-$compte = 'HKCU:\Control Panel\Colors', 'HKCU:\AppEvents\Schemes', 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts', 'HKCU:\Software\Classes\Folder', 'HKCU:\Software\Classes\Directory', 'HKCU:\Software\Classes\Drive', 'HKCU:\Software\Classes\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}', 'HKCU:\Software\Classes\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}'
+$machine = $fonts, "$expl\Shell Icons", "$expl\FolderDescriptions", "$expl\DriveIcons", 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI\BootAnimation'
+$compte = 'HKCU:\Control Panel\Colors', 'HKCU:\AppEvents\Schemes', 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts', 'HKCU:\Software\Classes\Folder', 'HKCU:\Software\Classes\Directory', 'HKCU:\Software\Classes\Drive', 'HKCU:\Software\Classes\Applications\Explorer.exe', 'HKCU:\Software\Classes\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}', 'HKCU:\Software\Classes\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}'
 $m0 = Etat $machine; $c0 = Etat $compte; $p0 = [H]::Police()
 function Fenetres($nom) { $p = Start-Process control.exe 'main.cpl' -PassThru; Start-Sleep 3; Start-Process explorer.exe 'shell:MyComputerFolder'; Start-Sleep 5; Image $nom; Get-Process rundll32 -ErrorAction SilentlyContinue | Stop-Process -Force; (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() } }
 $v0 = Montre; Dire "INFO  avant : $($v0 -join ' / ')"
@@ -35,6 +35,8 @@ $w = (Get-Item 'HKCU:\AppEvents\Schemes\Apps\.Default\SystemAsterisk\.Current').
 $i = "$((Get-Item 'HKCU:\Software\Classes\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\DefaultIcon' -ErrorAction SilentlyContinue).GetValue(''))" -replace ',0$'; $ok = $false; try { $x = New-Object Drawing.Icon $i, 48, 48; $ok = $x.Width -eq 48 } catch {}; Voir "les icônes se lisent" $ok $i
 $v = "$((Get-ItemProperty 'HKCU:\Software\Nacre\Habits').verrou)"; Voir "l'écran de verrouillage est suivi" ($v -like 'nacre:*') $v
 $c1 = Etat $compte; Voir "deuxième passage sans changement" (((Lancer_ '--habits') -eq 0) -and -not (Ecarts $c1 (Etat $compte)))
+
+$vc = Montre; Dire "INFO  compte seul : $($vc -join ' / ')"; Write-Host "::notice::compte seul $($vc -join ' / ')"
 
 # toute la machine
 Voir "la machine est habillée" ((Lancer_ '--coeur poser') -eq 0); $m1 = Etat $machine
