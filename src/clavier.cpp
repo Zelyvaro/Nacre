@@ -18,13 +18,16 @@ static bool WinTenue() { return GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyStat
 static bool g_prises = false; void ClavierRaccourci(int id);
 // La touche Windows ouvre et referme le menu. Un même appui peut arriver par plusieurs voies (Windows, crochet, écoute), et le menu peut s'être fermé
 // tout seul entre l'appui et le relâchement : ce qu'il était au moment de l'appui décide, une seule fois.
-static bool g_tenue = false, g_brutSeule = false, g_traite = false, g_avant = false; static DWORD g_bas = 0, g_haut = 0, g_dernier = 0, g_fait = 0; double g_menuPerdu = -10;
+static bool g_tenue = false, g_brutSeule = false, g_traite = false, g_precedent = false, g_avant = false; static DWORD g_bas = 0, g_haut = 0, g_dernier = 0; double g_menuPerdu = -10;
 // quand : l'heure de la touche elle-même, pas celle où on la lit ; un PC qui rame ne compte donc pas deux fois le même appui
 static bool Apres(DWORD a, DWORD b) { return (int)(a - b) >= 0; }
 static void Trace(const wchar_t* q, DWORD t) { static bool la = !RegLire(HKEY_CURRENT_USER, L"Software\\Nacre", L"Trace").empty(); if (la) { auto m = MenuSurface(); Journal(L"trace %s à %u, lu %u, seule %d, crochet %d : menu %d, tenue %d, avant %d, servi %d", q, t, GetTickCount(), g_seule, g_crochet != nullptr, m && m->visible, g_tenue, g_avant, g_traite); } }
 void ToucheMenu(DWORD quand) {
-    Trace(L"signal", quand); bool appui = g_bas && Apres(quand, g_bas) && (g_tenue || Apres(g_haut + 60, quand)); if (appui) { if (g_traite) return; g_traite = true; }
-    g_fait = quand; if (ArretLa()) { ArretFermer(); return; } auto m = MenuSurface(); bool la = m && m->visible;
+    // les touches déjà frappées d'abord : un signal ne vaut un nouvel appui que si la touche est vraiment redescendue
+    MSG x; while (PeekMessageW(&x, nullptr, WM_INPUT, WM_INPUT, PM_REMOVE)) DispatchMessageW(&x);
+    // Windows annonce l'appui jusqu'à 1,7 s après le relâchement quand le PC rame
+    Trace(L"signal", quand); bool appui = g_bas && Apres(quand, g_bas) && (g_tenue || Apres(g_haut + 2500, quand)); if (appui) { if (g_traite) return; g_traite = true; } else if (g_precedent && !Apres(quand, g_bas)) return;
+    if (ArretLa()) { ArretFermer(); return; } auto m = MenuSurface(); bool la = m && m->visible;
     if (appui ? g_avant : la) { if (la) m->Cacher(); } else if (!la) MenuBasculer();
     Trace(L"fait", quand);
 }
@@ -54,8 +57,7 @@ void ClavierBrut(LPARAM l) {
     USHORT k = r.data.keyboard.VKey; bool haut = r.data.keyboard.Flags & RI_KEY_BREAK, win = k == VK_LWIN || k == VK_RWIN;
     DWORD t = GetMessageTime(); if (win) Trace(haut ? L"haut" : L"bas", t); else if (!haut) Trace(L"autre", k);
     if (win && !haut) {
-        // l'écoute passe après les autres messages : l'appui a pu être déjà servi
-        if (!g_tenue || t - g_dernier > 1200) { auto m = MenuSurface(); g_tenue = g_brutSeule = true; g_bas = t; g_traite = g_fait && Apres(g_fait, t); g_avant = ArretLa() || (m && m->visible) || Maintenant() - g_menuPerdu < .3; }
+        if (!g_tenue || t - g_dernier > 1200) { auto m = MenuSurface(); g_tenue = g_brutSeule = true; g_bas = t; g_precedent = g_traite; g_traite = false; g_avant = ArretLa() || (m && m->visible) || Maintenant() - g_menuPerdu < .3; }
         g_dernier = t;
     } else if (win) { bool seule = g_tenue && g_brutSeule; if (g_tenue) g_haut = t; g_tenue = false; if (seule && g_avant) ToucheMenu(t); }
     else if (!haut && k != 0xE8 && k != 0xFF) { g_brutSeule = false; if (!WinTenue()) g_tenue = false; }
