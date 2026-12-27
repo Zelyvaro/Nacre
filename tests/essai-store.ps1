@@ -21,6 +21,8 @@ if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process e
 Dire "Windows $([Environment]::OSVersion.Version)"
 # l'assistant de première ouverture de cette machine couvrirait tout l'écran
 New-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' -Force | Out-Null; Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' DisablePrivacyExperience 1 -Type DWord
+# cette machine ouvre toute seule une fenêtre « wsl.exe » qui passe devant et ferme le menu en plein essai : un programme muet la remplace
+$wsl = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe'; New-Item $wsl -Force | Out-Null; Set-ItemProperty $wsl Debugger "$env:WINDIR\System32\systray.exe"
 Get-Process WWAHost, wsl -ErrorAction SilentlyContinue | Stop-Process -Force
 # fausse ouverture de session : l'explorateur croirait devoir lancer les démarrages
 $se = (Get-Process -Id $PID).SessionId; Remove-Item "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\SessionInfo\$se\StartupHasBeenRun" -Recurse -Force -ErrorAction SilentlyContinue
