@@ -278,7 +278,7 @@ struct BasculeV : Surface {
         FenetresRelire(); f = g_fen; if (f.empty()) return; POINT c; GetCursorPos(&c); auto m = MoniteurDe(c); ech = m.ech; float ew = (m.r.right - m.r.left) / ech, eh = (m.r.bottom - m.r.top) / ech;
         col = std::max(1, std::min((int)f.size(), (int)((ew - 120) / CW))); int mxl = std::max(1, (int)((eh - 120) / CH)); if ((int)f.size() > col * mxl) f.resize(col * mxl);
         int li = ((int)f.size() + col - 1) / col; k = ar ? (int)f.size() - 1 : f.size() > 1 ? 1 : 0; int w = (int)((col * CW + 24 + 2 * MG) * ech), hh = (int)((li * CH + 24 + 2 * MG) * ech);
-        Placer((m.r.left + m.r.right - w) / 2, (m.r.top + m.r.bottom - hh) / 2, w, hh); anims.clear(); Montrer(false); SetTimer(h, 9, 15, nullptr);
+        Placer((m.r.left + m.r.right - w) / 2, (m.r.top + m.r.bottom - hh) / 2, w, hh); anims.clear(); Montrer(false); EchapVu(); SetTimer(h, 9, 15, nullptr);
         for (int i = 0; i < (int)f.size(); i++) {
             HTHUMBNAIL t; if (FAILED(DwmRegisterThumbnail(h, f[i].h, &t))) continue; SIZE s{}; DwmQueryThumbnailSourceSize(t, &s); if (!s.cx || !s.cy) { DwmUnregisterThumbnail(t); continue; }
             float bw = CW - 28, bh = CH - 58, z = std::min(bw / s.cx, bh / s.cy), x = MG + 12 + (i % col) * CW + 14 + (bw - s.cx * z) / 2, y = MG + 12 + (i / col) * CH + 42 + (bh - s.cy * z) / 2;
@@ -288,7 +288,7 @@ struct BasculeV : Surface {
     }
     void Choisir() { HWND w = k < (int)f.size() ? f[k].h : nullptr; Cacher(false); if (w) Activer(w); }
     LRESULT Message(UINT ms, WPARAM w, LPARAM, bool& fait) override {
-        if (ms == WM_TIMER && w == 9) { fait = true; if (GetAsyncKeyState(VK_ESCAPE) < 0) Cacher(); else if (GetAsyncKeyState(VK_MENU) >= 0) Choisir(); }
+        if (ms == WM_TIMER && w == 9) { fait = true; if (EchapVu()) Cacher(); else if (GetAsyncKeyState(VK_MENU) >= 0) Choisir(); }
         return 0;
     }
     void Peindre(Toile& g) override {

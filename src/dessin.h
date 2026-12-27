@@ -53,6 +53,8 @@ struct Zone {
     std::function<void(float, float)> glisse;     // appelé pendant l'appui (curseurs)
 };
 
+// Échap pour une fenêtre sans clavier, regardée de temps en temps : un appui bref entre deux regards compte aussi. À appeler une fois à l'ouverture.
+inline bool EchapVu() { return (GetAsyncKeyState(VK_ESCAPE) & 0x8001) != 0; }
 struct Surface {
     HWND h = nullptr;
     int X = 0, Y = 0, W = 0, H = 0;               // pixels

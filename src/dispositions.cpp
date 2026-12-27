@@ -53,7 +53,7 @@ struct Rideau : Surface {
         int x = std::clamp(cx - pw / 2, (int)m.r.left - b, std::max((int)m.r.left - b, (int)m.r.right - pw + b)); dep = (cx - x) / ech; Placer(x, m.travail.top + (int)((10 - MG) * ech), pw, ph); P = Boite(MG, MG, w, h_); anims.clear(); anims[-10] = 0;
     }
     void Aller(int cx, const Moniteur& mo, bool aLaMain) {
-        Preparer(cx, mo, aLaMain); Montrer(false); phase = 0; decal = 0; if (main) SetTimer(h, 9, 30, nullptr); IleEffacer(true);
+        Preparer(cx, mo, aLaMain); Montrer(false); phase = 0; decal = 0; if (main) { EchapVu(); SetTimer(h, 9, 30, nullptr); } IleEffacer(true);
     }
     bool Partir() override { if (replie) return false; replie = true; KillTimer(h, 9); IleEffacer(false); int j = ++jeton; Redessiner(); Plus_tard(180, [this, j] { if (jeton == j && replie) Cacher(false); }); return true; }
     Rf Carte(int i) const { return Boite(P.left + PAD + (i % COLS) * (cw + E), P.top + PAD + (i / COLS) * (ch + E), cw, ch); }
@@ -67,7 +67,7 @@ struct Rideau : Surface {
     void Viser_(int z) { if (z == vise) return; vise = z; Redessiner(); }
     LRESULT Message(UINT ms, WPARAM w, LPARAM, bool& fait) override {      // ouvert au clavier : Win + Z
         if (ms == WM_TIMER && w == 9) {
-            fait = true; POINT p; GetCursorPos(&p); int z = Sous_(p); bool clic = GetAsyncKeyState(VK_LBUTTON) < 0; if (GetAsyncKeyState(VK_ESCAPE) < 0 || !IsWindow(cible) || (clic && !Dans(p, 4))) { Vitrer(-1, m, nullptr); Cacher(); return 0; }
+            fait = true; POINT p; GetCursorPos(&p); int z = Sous_(p); bool clic = GetAsyncKeyState(VK_LBUTTON) < 0; if (EchapVu() || !IsWindow(cible) || (clic && !Dans(p, 4))) { Vitrer(-1, m, nullptr); Cacher(); return 0; }
             Viser_(z); Vitrer(z, m, cible);
         }
         if (ms == WM_LBUTTONUP && main && vise >= 0) { fait = true; int z = vise; HWND c = cible; Moniteur mo = m; RECT a = avant; Cacher(); Finir(c, z, mo, a); } return 0;
@@ -97,7 +97,7 @@ struct Suite : Surface {
         Vider(); if (reste.empty()) { if (visible) Cacher(); return; } FenetresRelire(); f.clear(); for (int tour = 0; tour < 2; tour++) for (auto& w : g_fen) if (w.mini == (tour == 1) && std::find(prises.begin(), prises.end(), w.h) == prises.end() && (GetWindowLongPtrW(w.h, GWL_STYLE) & WS_THICKFRAME)) f.push_back(w);
         if (f.empty()) { if (visible) Cacher(); return; } RECT z = ZoneDe(reste[0], m.travail); ech = m.ech; float w = (z.right - z.left) / ech, k = (z.bottom - z.top) / ech; if (w < 250 || k < 200) { if (visible) Cacher(); return; }
         col = std::clamp((int)((w - 44) / 200), 1, std::max(1, (int)f.size())); cw = std::min(CW, (w - 44) / col); int li = std::max(1, (int)((k - 44) / CH)); if ((int)f.size() > col * li) f.resize(col * li); int lignes = ((int)f.size() + col - 1) / col; x0 = (w - col * cw) / 2; y0 = (k - lignes * CH) / 2;
-        Placer(z.left, z.top, z.right - z.left, z.bottom - z.top); anims.clear(); Montrer(false); devant = GetForegroundWindow(); relache = false; SetTimer(h, 9, 40, nullptr);
+        Placer(z.left, z.top, z.right - z.left, z.bottom - z.top); anims.clear(); Montrer(false); devant = GetForegroundWindow(); relache = false; EchapVu(); SetTimer(h, 9, 40, nullptr);
         for (int i = 0; i < (int)f.size(); i++) {
             if (f[i].mini) continue; HTHUMBNAIL t; if (FAILED(DwmRegisterThumbnail(h, f[i].h, &t))) continue; SIZE s{}; DwmQueryThumbnailSourceSize(t, &s); if (!s.cx || !s.cy) { DwmUnregisterThumbnail(t); continue; }
             float bw = cw - 28, bh = CH - 56, q = std::min(bw / s.cx, bh / s.cy), x = x0 + (i % col) * cw + 14 + (bw - s.cx * q) / 2, y = y0 + (i / col) * CH + 42 + (bh - s.cy * q) / 2; DWM_THUMBNAIL_PROPERTIES d{}; d.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE; d.fVisible = TRUE; d.rcDestination = { (int)(x * ech), (int)(y * ech), (int)((x + s.cx * q) * ech), (int)((y + s.cy * q) * ech) }; DwmUpdateThumbnailProperties(t, &d); th.push_back(t);
@@ -105,7 +105,7 @@ struct Suite : Surface {
     }
     void Prendre(HWND w) { RECT a; GetWindowRect(w, &a); if (IsIconic(w)) { WINDOWPLACEMENT p{ sizeof p }; if (GetWindowPlacement(w, &p)) a = p.rcNormalPosition; } PoserEn(w, ZoneDe(reste[0], m.travail), a); Activer(w); prises.push_back(w); reste.erase(reste.begin()); Go(); }
     LRESULT Message(UINT ms, WPARAM w, LPARAM, bool& fait) override {
-        if (ms == WM_TIMER && w == 9) { fait = true; bool b = GetAsyncKeyState(VK_LBUTTON) < 0 || GetAsyncKeyState(VK_RBUTTON) < 0; if (!b) relache = true; POINT p; GetCursorPos(&p); RECT r{ X, Y, X + W, Y + H }; HWND a = GetForegroundWindow(); if (GetAsyncKeyState(VK_ESCAPE) < 0 || (relache && b && !PtInRect(&r, p)) || (a && a != devant && a != h && std::find(prises.begin(), prises.end(), a) == prises.end())) Cacher(); } return 0;
+        if (ms == WM_TIMER && w == 9) { fait = true; bool b = GetAsyncKeyState(VK_LBUTTON) < 0 || GetAsyncKeyState(VK_RBUTTON) < 0; if (!b) relache = true; POINT p; GetCursorPos(&p); RECT r{ X, Y, X + W, Y + H }; HWND a = GetForegroundWindow(); if (EchapVu() || (relache && b && !PtInRect(&r, p)) || (a && a != devant && a != h && std::find(prises.begin(), prises.end(), a) == prises.end())) Cacher(); } return 0;
     }
     void Peindre(Toile& g) override {
         Rf p{ 9, 9, L() - 9, Ha() - 9 }; g.Plein(p, 24, Fondu(T.fond, .9f)); g.Nacre(p, 24, .05f); g.NacreContour(p, 24, .7f, 1.4f); Ajouter(1, { 0, 0, L(), Ha() }, [this] { Cacher(); });

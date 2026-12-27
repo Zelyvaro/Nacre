@@ -57,7 +57,7 @@ function Pres($a, $b) { $x = $a -split ' '; $y = $b -split ' '; for ($i = 0; $i 
 $za = [Windows.Forms.SystemInformation]::WorkingArea; $mi = [int]($za.Width / 2)
 Prendre; Aller 512 1; Start-Sleep 1; Voir "les plans descendent" (Visible 'Dispositions Nacre'); Image '12-plans'; Relacher 1500; Voir "lâchée tout en haut : plein écran" ([Y]::IsZoomed($n)) (Etat)
 Prendre; Aller 512 1; Start-Sleep -Milliseconds 400; Aller 295 60; Image '13-plan-vise'; Relacher 1500; Voir "moitié d'écran" ((Pres (Etat) "0 0 $mi $($za.Height)") -or (Pres (Etat) "$mi 0 $mi $($za.Height)")) (Etat); Voir "les autres fenêtres sont proposées" (Visible 'Suite Nacre'); Image '14-suite'
-Touches 0x1B; Start-Sleep 1; Voir "Échap les referme" (-not (Visible 'Suite Nacre'))
+[U]::keybd_event(0x1B, 1, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 5; [U]::keybd_event(0x1B, 1, 2, [UIntPtr]::Zero); Start-Sleep 1; Voir "Échap les referme, même effleurée" (-not (Visible 'Suite Nacre'))
 $av = 700; [void][U]::SetForegroundWindow($n); Start-Sleep 1; $e = (Etat) -split ' '; Aller ([int]$e[0] + 250) 14; Presser; Aller 480 300; Relacher 1200; Voir "reprise, elle retrouve sa taille" ([math]::Abs([int]((Etat) -split ' ')[2] - $av) -lt 12) (Etat)
 Prendre; Aller 0 380; Image '15-bord'; Relacher 1500; Voir "bord gauche : moitié gauche" (Pres (Etat) "0 0 $mi $($za.Height)") (Etat); Touches 0x1B
 [void][Y]::SystemParametersInfoW(0x25, 0, [IntPtr]::Zero, 0); Prendre; Aller 512 1; Start-Sleep 1; Voir "les plans descendent, contour seul" (Visible 'Dispositions Nacre'); Aller ($za.Width - 1) 380; Image '16-contour'; Relacher 1500; Voir "bord droit, contour seul" (Pres (Etat) "$mi 0 $mi $($za.Height)") (Etat); Touches 0x1B; [void][Y]::SystemParametersInfoW(0x25, 1, [IntPtr]::Zero, 0)
