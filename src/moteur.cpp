@@ -1,4 +1,5 @@
 // Ce que l'installateur fait à Windows, et comment il le défait.
+#include "applis.h"
 #include "pose.h"
 #include <shlobj.h>
 #include <tlhelp32.h>
@@ -69,7 +70,7 @@ bool ArreterInterface(int code) { HWND n = Noyau(); if (!n) return true; DWORD p
 void HabillageRendre();
 void BasculerVersWindows() {
     // Lancé alors que Nacre est inscrit comme shell, explorer.exe n'ouvrirait qu'un dossier : on retire d'abord l'inscription.
-    bool remettre = false; wstring av; if (EstShell()) { av = RegLire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); remettre = true; RegEffacer(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); } ArreterInterface(SORTIE_WINDOWS); HabillageRendre(); LibererRaccourcis(); Sleep(300);
+    bool remettre = false; wstring av; if (EstShell()) { av = RegLire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); remettre = true; RegEffacer(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); } ArreterInterface(SORTIE_WINDOWS); ApplisFin(); HabillageRendre(); LibererRaccourcis(); Sleep(300);
     wchar_t w[MAX_PATH]; GetWindowsDirectoryW(w, MAX_PATH); wstring l = wstring(w) + L"\\explorer.exe"; STARTUPINFOW s{ sizeof s }; PROCESS_INFORMATION p{}; if (CreateProcessW(l.c_str(), nullptr, nullptr, nullptr, FALSE, CREATE_BREAKAWAY_FROM_JOB, nullptr, nullptr, &s, &p) || CreateProcessW(l.c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s, &p)) { CloseHandle(p.hThread); CloseHandle(p.hProcess); }
     for (int i = 0; i < 100 && !FindWindowW(L"Shell_TrayWnd", nullptr); i++) Sleep(100); Sleep(1500); if (remettre) RegEcrire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell", av);
     // Parure a été fermé à la bascule : l'explorateur ne relance rien en cours de session, on le fait pour lui

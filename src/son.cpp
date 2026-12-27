@@ -78,3 +78,4 @@ void SonAppMettre(DWORD pid, float f) {
     wstring x = CheminDuProcessus(pid);
     Sessions([&](DWORD p, ISimpleAudioVolume* v, bool) { if (p == pid || !_wcsicmp(CheminDuProcessus(p).c_str(), x.c_str())) { v->SetMasterVolume(f, nullptr); if (f > 0) v->SetMute(FALSE, nullptr); } });
 }
+float SonNiveau() { static ComPtr<IAudioMeterInformation> m; static double lu = 0; if (Maintenant() - lu > 5) { m.Reset(); lu = Maintenant(); if (auto d = Sortie()) d->Activate(__uuidof(IAudioMeterInformation), CLSCTX_INPROC_SERVER, nullptr, (void**)m.GetAddressOf()); } float p = 0; if (m) m->GetPeakValue(&p); return p; }

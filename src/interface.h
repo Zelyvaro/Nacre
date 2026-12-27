@@ -72,13 +72,16 @@ float Volume();
 bool Muet();
 void VolumeMettre(float v);
 void MuetMettre(bool m);
+float SonNiveau();                               // crête en cours, 0 à 1
 struct SonApp { wstring nom, exe; float vol; bool muet; DWORD pid; };
 vector<SonApp> SonApps();
 void SonAppMettre(DWORD pid, float v);
 
 // ── Média et notifications (WinRT, chargé à la demande) ──
-struct Media { wstring titre, artiste, app; bool lecture = false, la = false; };
+struct Media { wstring titre, artiste, app; bool lecture = false, la = false, pareil = false; double pos = 0, duree = 0, quand = 0; ComPtr<ID2D1Bitmap> image; Coul teinte{}; };   // pareil : même pochette qu'avant
 void MediaLire(std::function<void(Media)> fini);
+void MediaSuivre(std::function<void(Media)> f);  // appelé à chaque changement, sans interroger en boucle
+void MediaAller(double secondes);
 void MediaAction(int a);                         // 0 lecture/pause, 1 suivant, 2 précédent
 void AvisDebut();
 void AvisLire();

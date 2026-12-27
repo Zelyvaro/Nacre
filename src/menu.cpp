@@ -1,5 +1,6 @@
 // Le menu : recherche, apps épinglées, toutes les apps, calcul et commandes.
 #include "pochettes.h"
+#include "ile.h"
 
 // ── Calculatrice de la recherche ──
 struct Calcul {
@@ -62,6 +63,11 @@ struct Menu : Surface {
         }
         if (Calculer(q, c)) res.push_back({ "calcul", L"", c, L"Copier le résultat", [c] {
             if (OpenClipboard(g_noyau)) { EmptyClipboard(); HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (c.size() + 1) * 2); memcpy(GlobalLock(g), c.c_str(), (c.size() + 1) * 2); GlobalUnlock(g); SetClipboardData(CF_UNICODETEXT, g); CloseClipboard(); } } });
+        if (q.size() > 3 && (q.rfind(L"minu", 0) == 0 || q.rfind(L"timer", 0) == 0)) {   // « minuteur 12 », « minuteur 1h30 », « minuteur 45 s »
+            int n = 0, tot = 0; bool chiffre = false, h = false; for (size_t i = 0; i < q.size(); i++) { if (iswdigit(q[i])) { n = std::min(n * 10 + (q[i] - L'0'), 86400); chiffre = true; } else if (chiffre && q[i] == L'h') { tot += n * 3600; n = 0; chiffre = false; h = true; } else if (chiffre && q[i] == L's') { tot += n; n = 0; chiffre = false; } else if (chiffre && q[i] == L'm') { tot += n * 60; n = 0; chiffre = false; } } if (chiffre) tot += n * 60; (void)h;
+            vector<int> v; if (tot) v = { std::min(tot, 86400) }; else v = { 300, 600, 1800 }; for (int s : v) res.push_back({ "horloge", L"", L"Minuteur " + DureeTexte(s), L"", [s] { MinuteurAjouter(s); } });
+        }
+        if (q.size() > 3 && wstring(L"chronometre").rfind(q, 0) == 0) res.push_back({ "horloge", L"", ChronoLa() ? L"Arrêter le chronomètre" : L"Chronomètre", L"", [] { ChronoBasculer(); } });
         vector<std::pair<int, const App*>> t;
         for (auto& a : g_apps) {
             size_t p = a.cherche.find(q); int n = -1;

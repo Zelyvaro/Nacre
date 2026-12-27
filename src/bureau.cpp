@@ -1,5 +1,7 @@
 // Le bureau : fond d'écran (fichier brut projeté en mémoire, donc presque gratuit) et icônes.
 #include "pochettes.h"
+#include "fonds.h"
+#include "applis.h"
 #include <shlobj.h>
 #include <array>
 #include <shlwapi.h>
@@ -63,7 +65,7 @@ void BureauRelire() {
 }
 
 // ── Fond ──
-static wstring CheminFond(int i) { auto& m = g_mon[i]; wstring c = R.fond; if (c == L"windows") { wchar_t b[MAX_PATH] = L""; SystemParametersInfoW(SPI_GETDESKWALLPAPER, MAX_PATH, b, 0); c += b; WIN32_FILE_ATTRIBUTE_DATA a{}; GetFileAttributesExW(b, GetFileExInfoStandard, &a); c += Format(L"%u", a.ftLastWriteTime.dwLowDateTime); }
+static wstring CheminFond(int i) { auto& m = g_mon[i]; wstring c = FondDe(m); if (FondEtendu(c)) { RECT t = ToutEcran(); c += Format(L"|%d,%d,%d,%d", m.r.left - t.left, m.r.top - t.top, t.right - t.left, t.bottom - t.top); } if (c == L"windows") { wchar_t b[MAX_PATH] = L""; SystemParametersInfoW(SPI_GETDESKWALLPAPER, MAX_PATH, b, 0); c += b; WIN32_FILE_ATTRIBUTE_DATA a{}; GetFileAttributesExW(b, GetFileExInfoStandard, &a); c += Format(L"%u", a.ftLastWriteTime.dwLowDateTime); }
     return Donnees() + Format(L"\\fonds\\%016llx-%dx%d.bgra", Empreinte(c), m.r.right - m.r.left, m.r.bottom - m.r.top); }
 static bool Charger(int i) {
     auto& m = g_mon[i]; int w = m.r.right - m.r.left, h = m.r.bottom - m.r.top; Fond& f = g_fonds[i]; if (f.bmp) return true;
@@ -73,8 +75,11 @@ static bool Charger(int i) {
 }
 static void Fonds() {
     for (auto& f : g_fonds) { if (f.bmp) DeleteObject(f.bmp); if (f.map) CloseHandle(f.map); if (f.f) CloseHandle(f.f); } g_fonds.assign(g_mon.size(), {});
-    for (int i = 0; i < (int)g_mon.size(); i++) if (!Charger(i)) { auto& m = g_mon[i]; HANDLE p = Lancer(L"--fond \"" + R.fond + L"\"" + Format(L" %d %d ", m.r.right - m.r.left, m.r.bottom - m.r.top) + L"\"" + CheminFond(i) + L"\"");
-        if (p) std::thread([p, i] { WaitForSingleObject(p, 60000); CloseHandle(p); DansInterface([i] { if (i < (int)g_mon.size()) { Charger(i); InvalidateRect(g_bureau, nullptr, FALSE); } }); }).detach(); }
+    vector<wstring> faits; RECT t = ToutEcran(); for (int i = 0; i < (int)g_mon.size(); i++) if (!Charger(i)) {
+        auto& m = g_mon[i]; wstring s = CheminFond(i); if (std::find(faits.begin(), faits.end(), s) != faits.end()) continue; faits.push_back(s);   // deux écrans, même image : une seule préparation
+        HANDLE p = Lancer(L"--fond \"" + FondDe(m) + L"\"" + Format(L" %d %d ", m.r.right - m.r.left, m.r.bottom - m.r.top) + L"\"" + s + L"\"" + Format(L" %d %d %d %d", m.r.left - t.left, m.r.top - t.top, t.right - t.left, t.bottom - t.top));
+        if (p) std::thread([p] { WaitForSingleObject(p, 60000); CloseHandle(p); DansInterface([] { for (int i = 0; i < (int)g_mon.size(); i++) Charger(i); InvalidateRect(g_bureau, nullptr, FALSE); }); }).detach();
+    }
 }
 
 // ── Dessin ──
@@ -235,7 +240,7 @@ void BureauRefaire() {
 void BureauDebut() {
     WNDCLASSW c{}; c.style = CS_DBLCLKS; c.lpfnWndProc = Proc; c.hInstance = GetModuleHandleW(nullptr); c.hCursor = LoadCursorW(nullptr, IDC_ARROW); c.lpszClassName = g_essai ? L"Nacre.Bureau" : L"Progman"; RegisterClassW(&c);
     g_bureau = CreateWindowExW(WS_EX_TOOLWINDOW | (g_essai ? WS_EX_NOACTIVATE : 0), c.lpszClassName, g_essai ? L"" : L"Program Manager", WS_POPUP | WS_CLIPCHILDREN, 0, 0, 1, 1, nullptr, nullptr, c.hInstance, nullptr);
-    if (!g_essai) if (auto f = (BOOL(WINAPI*)(HWND))GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetShellWindow")) Journal(L"fenêtre du bureau : %s", f(g_bureau) ? L"en place" : L"refusée");
+    if (!g_essai) CoquilleDebut();
     RegisterDragDrop(g_bureau, &g_depot); BureauRefaire();
     for (auto& d : Dossiers()) std::thread([d] { HANDLE h = FindFirstChangeNotificationW(d.c_str(), FALSE, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_ATTRIBUTES); if (h == INVALID_HANDLE_VALUE) return; while (WaitForSingleObject(h, INFINITE) == WAIT_OBJECT_0) { Sleep(150); FindNextChangeNotification(h); DansInterface([] { BureauRelire(); }); } }).detach();
 }

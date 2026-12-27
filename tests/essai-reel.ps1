@@ -54,7 +54,7 @@ $p = Start-Process $pose '--nacre' -PassThru; [void]$p.WaitForExit(40000); Voir 
 Start-Sleep 6; Image '1-nacre'
 Voir "explorateur fermé" (-not (Get-Process explorer -ErrorAction SilentlyContinue))
 $q = [uint32]0; [void][U]::GetWindowThreadProcessId([U]::FindWindowW('Shell_TrayWnd', $rien), [ref]$q); Voir 'barre tenue par Nacre' ((Get-Process -Id $q -ErrorAction SilentlyContinue).Name -eq 'Nacre')
-Voir 'bureau tenu par Nacre' ([U]::GetShellWindow() -eq [U]::FindWindowW('Progman', $rien) -and [U]::GetShellWindow() -ne [IntPtr]::Zero); Voir 'barre visible' (Visible 'Barre Nacre')
+[void][U]::GetWindowThreadProcessId([U]::GetShellWindow(), [ref]$q); Voir 'bureau tenu par Nacre' ((Get-Process -Id $q -ErrorAction SilentlyContinue).Name -eq 'Nacre' -and [U]::FindWindowW('Progman', $rien) -ne [IntPtr]::Zero); Voir 'barre visible' (Visible 'Barre Nacre')
 
 # ── Usage ──
 Touches 0x5B; Voir 'touche Windows ouvre le menu' (Attendre { Visible 'Menu Nacre' } 4); Start-Sleep 2; Image '2-menu'
@@ -116,6 +116,19 @@ Glisser (Barre 0) (Barre 1) '27-barre'; $m = Dossiers 'm'; Voir 'dossier dans la
 $x = Barre 0; Clic $x[0] $x[1]; Voir "il s'ouvre au-dessus de la barre" (Attendre { Visible 'Dossier Nacre' } 3); Start-Sleep 1; Image '28-barre-ouverte'; Touches 0x1B; Voir 'Échap le referme' (Attendre { -not (Visible 'Dossier Nacre') } 3); Start-Sleep 1; Touches 0x5B, 0x31; Voir "Win + 1 l'ouvre" (Attendre { Visible 'Dossier Nacre' } 3); Touches 0x1B; Start-Sleep 1
 Glisser (Barre 2) (Barre 0); $m = Dossiers 'm'; Voir 'une app de plus dans le dossier de la barre' ($m[0].cles.Count -eq 3); Touches 0x5B; [void](Attendre { Visible 'Menu Nacre' } 4); Start-Sleep 2; Image '29-menu'; Touches 0x1B; Touches 0x5B, 0x44
 $ap2 = Prive 'Nacre'; Dire "mémoire après les dossiers : $ap2 Mo"
+
+# ── Île ──
+$don = "$env:LOCALAPPDATA\Nacre"; Voir "pas d'île quand il n'y a rien à dire" (-not (Visible 'Île Nacre'))
+Touches 0x5B; [void](Attendre { Visible 'Menu Nacre' } 4); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('minuteur 12 s'); Start-Sleep 1; Image '30-minuteur'; [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+Voir "l'île montre le minuteur" (Attendre { Visible 'Île Nacre' } 4); Start-Sleep 1; Image '31-ile'; $il = New-Object U+R; $hi = [U]::FindWindowW('Nacre.Surface', 'Île Nacre'); [void][U]::GetWindowRect($hi, [ref]$il); $h0 = $il.B - $il.T; $cx = [int](($il.L + $il.Ri) / 2)
+foreach ($k in 1..8) { Aller ($cx - 4 + $k) 24; Start-Sleep -Milliseconds 60 }; Start-Sleep 1; [void][U]::GetWindowRect($hi, [ref]$il); Voir "elle s'ouvre sous la souris" (($il.B - $il.T) -gt $h0 + 100); Image '32-ile-ouverte'
+Aller 700 600; Start-Sleep 2; [void][U]::GetWindowRect($hi, [ref]$il); Voir 'elle se referme' (($il.B - $il.T) -eq $h0); Start-Sleep 8; Image '33-fini'; Voir 'fin du minuteur annoncée' (Visible 'Île Nacre'); Voir "puis l'île s'en va" (Attendre { -not (Visible 'Île Nacre') } 14)
+Touches 0xAF; Voir "le volume s'affiche dans l'île" (Attendre { Visible 'Île Nacre' } 2); Start-Sleep -Milliseconds 500; Image '34-volume'; Touches 0xAE
+
+# ── Fond d'écran ──
+$im = [Drawing.Bitmap]::new(1200, 700); $gr = [Drawing.Graphics]::FromImage($im); $gr.Clear([Drawing.Color]::FromArgb(200, 30, 60)); $im.Save("$w\rouge.png"); $gr.Dispose(); $im.Dispose()
+$l1 = @(Get-Content $ini -Encoding utf8 | Where-Object { $_ -notlike 'fond=*' -and $_ -notlike 'fondecran=*' }); ($l1 + "fond=$w\rouge.png") | Set-Content $ini -Encoding utf8NoBOM; [void][U]::PostMessageW([U]::FindWindowW('Nacre.Noyau', 'Nacre'), 0x8015, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 4; Touches 0x5B, 0x44; Start-Sleep 1; Image '35-fond'; Touches 0x5B, 0x44
+$bm = [Drawing.Bitmap]::new("$dos\35-fond.png"); $px = $bm.GetPixel(900, 500); $bm.Dispose(); Voir "image choisie en fond d'écran" ([math]::Abs($px.R - 200) -lt 6 -and [math]::Abs($px.G - 30) -lt 6) "$($px.R),$($px.G),$($px.B)"
 
 # ── Pannes ──
 $i = { $q = [uint32]0; [void][U]::GetWindowThreadProcessId([U]::FindWindowW('Nacre.Noyau', $rien), [ref]$q); $q }

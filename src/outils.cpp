@@ -1,4 +1,5 @@
 // Tâches courtes, chacune dans son propre processus : le shell de Windows et ses extensions ne restent jamais en mémoire.
+#include "applis.h"
 #include "pochettes.h"
 #include "interface.h"
 #include "dialogue.h"
@@ -87,14 +88,20 @@ void FondNacre(const wstring& nom, int w, int h, uint32_t* px) {
     for (int i = 0; i < n; i++) th.emplace_back([&] { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST); f(); });
     for (auto& x : th) x.join();
 }
-static int Fond(const wstring& c, int w, int h, const wstring& sortie) {
+// Les fonds préparés pèsent 8 Mo par écran : on garde les douze derniers
+static void Menage(const wstring& dos) {
+    vector<std::pair<ULONGLONG, wstring>> v; WIN32_FIND_DATAW d; HANDLE h = FindFirstFileW((dos + L"\\*").c_str(), &d); if (h == INVALID_HANDLE_VALUE) return; FILETIME n; GetSystemTimeAsFileTime(&n); auto t = [](FILETIME f) { return (ULONGLONG)f.dwHighDateTime << 32 | f.dwLowDateTime; };
+    do { wstring f = d.cFileName; if (f.size() > 9 && f.substr(f.size() - 9) == L".bgra.tmp") { if (t(n) - t(d.ftLastWriteTime) > 6000000000ull) DeleteFileW((dos + L"\\" + f).c_str()); } else if (f.size() > 5 && f.substr(f.size() - 5) == L".bgra") v.push_back({ t(d.ftLastWriteTime), f }); } while (FindNextFileW(h, &d)); FindClose(h);
+    std::sort(v.rbegin(), v.rend()); for (size_t i = 12; i < v.size(); i++) DeleteFileW((dos + L"\\" + v[i].second).c_str());
+}
+static int Fond(const wstring& c, int w, int h, const wstring& sortie, int ex = 0, int ey = 0, int tw = 0, int th = 0) {
     if (w <= 0 || h <= 0 || w > 16384 || h > 16384) return 1; std::string o((size_t)w * h * 4, 0); auto px = (uint32_t*)o.data(); wstring f = c;
     if (c == L"windows") { wchar_t b[MAX_PATH] = L""; SystemParametersInfoW(SPI_GETDESKWALLPAPER, MAX_PATH, b, 0); f = b; }
-    bool ok = false; if (c.rfind(L"nacre:", 0) != 0) {
+    bool eten = c.rfind(L"etendu:", 0) == 0 && tw > 0 && th > 0; if (eten) f = c.substr(7); else { ex = ey = 0; tw = w; th = h; } bool ok = false; if (c.rfind(L"nacre:", 0) != 0) {
         ComPtr<IWICBitmapDecoder> d; ComPtr<IWICBitmapFrameDecode> fr; ComPtr<IWICBitmapScaler> s; ComPtr<IWICBitmapClipper> cl; ComPtr<IWICFormatConverter> k; UINT iw, ih;
-        if (!f.empty() && SUCCEEDED(g_wic->CreateDecoderFromFilename(f.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &d)) && SUCCEEDED(d->GetFrame(0, &fr))) { fr->GetSize(&iw, &ih); double e = std::max((double)w / iw, (double)h / ih); UINT nw = std::max((UINT)w, (UINT)(iw * e + .5)), nh = std::max((UINT)h, (UINT)(ih * e + .5)); WICRect r{ (int)(nw - w) / 2, (int)(nh - h) / 2, w, h }; g_wic->CreateBitmapScaler(&s); g_wic->CreateBitmapClipper(&cl); g_wic->CreateFormatConverter(&k); ok = SUCCEEDED(s->Initialize(fr.Get(), nw, nh, WICBitmapInterpolationModeFant)) && SUCCEEDED(cl->Initialize(s.Get(), &r)) && SUCCEEDED(k->Initialize(cl.Get(), GUID_WICPixelFormat32bppBGR, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)) && SUCCEEDED(k->CopyPixels(nullptr, w * 4, (UINT)o.size(), (BYTE*)px)); }
+        if (!f.empty() && SUCCEEDED(g_wic->CreateDecoderFromFilename(f.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &d)) && SUCCEEDED(d->GetFrame(0, &fr))) { fr->GetSize(&iw, &ih); double e = std::max((double)tw / iw, (double)th / ih); UINT nw = std::max((UINT)tw, (UINT)(iw * e + .5)), nh = std::max((UINT)th, (UINT)(ih * e + .5)); WICRect r{ (int)(nw - tw) / 2 + ex, (int)(nh - th) / 2 + ey, w, h }; g_wic->CreateBitmapScaler(&s); g_wic->CreateBitmapClipper(&cl); g_wic->CreateFormatConverter(&k); ok = SUCCEEDED(s->Initialize(fr.Get(), nw, nh, WICBitmapInterpolationModeFant)) && SUCCEEDED(cl->Initialize(s.Get(), &r)) && SUCCEEDED(k->Initialize(cl.Get(), GUID_WICPixelFormat32bppBGR, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)) && SUCCEEDED(k->CopyPixels(nullptr, w * 4, (UINT)o.size(), (BYTE*)px)); }
     }
-    if (!ok) FondNacre(c.rfind(L"nacre:", 0) == 0 ? c.substr(6) : L"abysse", w, h, px); return EcrireFichier(sortie, o) ? 0 : 1;
+    if (!ok) FondNacre(c.rfind(L"nacre:", 0) == 0 ? c.substr(6) : L"abysse", w, h, px); ok = EcrireFichier(sortie, o); Menage(DossierDe(sortie)); return ok ? 0 : 1;
 }
 
 // ── Menu complet d'un fichier ──
@@ -179,13 +186,16 @@ static bool ChezNous(const wstring& cible, const wstring& args, int& r) {
     if (c.size() > 1 && (c[1] == L':' || c.rfind(L"\\\\", 0) == 0) && (GetFileAttributesW(c.c_str()) & (FILE_ATTRIBUTE_DIRECTORY | 0x80000000)) == FILE_ATTRIBUTE_DIRECTORY) return va(c); return false;
 }
 static int Ouvre(const wstring& cible, const wstring& args, const wchar_t* verbe = nullptr) {
-    int r = 0; if (!verbe && ChezNous(cible, args, r)) return r; wstring a = args, c = cible; SHELLEXECUTEINFOW s{ sizeof s }; s.fMask = SEE_MASK_FLAG_LOG_USAGE | SEE_MASK_NOASYNC; s.lpVerb = verbe; s.lpFile = c.c_str(); s.lpParameters = a.empty() ? nullptr : a.c_str(); s.nShow = SW_SHOWNORMAL; wstring d = Env(L"USERPROFILE"); if (c.size() < 3 || c[1] != L':') s.lpDirectory = d.c_str(); if (!ShellExecuteExW(&s)) { Journal(L"ouverture refusée (%u) : %s", GetLastError(), c.c_str()); return 1; } return 0; }
+    int r = 0; if (!verbe && ChezNous(cible, args, r)) return r; wstring a = args, c = cible;
+    if (wstring i = c.rfind(L"shell:AppsFolder\\", 0) == 0 ? c.substr(17) : L""; !verbe && EstPaquet(i)) { if (SUCCEEDED(LancerPaquet(i, a))) return 0; Fil(); auto p = AppParId(i); if (Question(nullptr, "appli", (p ? p->nom : i.substr(0, i.find(L'_'))) + L" ne s'ouvre pas", L"", { L"Réessayer", L"Fermer" }) == 0) return Ouvre(cible, args); return 1; }
+    if (Bas(c).rfind(L"http", 0) != 0 && c.find(L':') != wstring::npos && c.find(L':') > 1 && c.find(L'\\') == wstring::npos) ApplisPretes(12000);   // ms-windows-store:, spotify: et les autres : Windows peut choisir une app du Store
+     SHELLEXECUTEINFOW s{ sizeof s }; s.fMask = SEE_MASK_FLAG_LOG_USAGE | SEE_MASK_NOASYNC; s.lpVerb = verbe; s.lpFile = c.c_str(); s.lpParameters = a.empty() ? nullptr : a.c_str(); s.nShow = SW_SHOWNORMAL; wstring d = Env(L"USERPROFILE"); if (c.size() < 3 || c[1] != L':') s.lpDirectory = d.c_str(); if (!ShellExecuteExW(&s)) { Journal(L"ouverture refusée (%u) : %s", GetLastError(), c.c_str()); return 1; } return 0; }
 
 // -1 : ce n'est pas une tâche d'outil
 int OutilPrincipal(const vector<wstring>& a) {
     if (a.empty()) return -1; auto& q = a[0]; auto arg = [&](size_t i) { return i < a.size() ? a[i] : wstring(); }; AllowSetForegroundWindow(ASFW_ANY);
     if (q == L"--catalogue") return Catalogue(); if (q == L"--icones") { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); for (auto& s : ListeDe(arg(1), true)) UneIcone(s); return 0; }
-    if (q == L"--fond") return Fond(arg(1), _wtoi(arg(2).c_str()), _wtoi(arg(3).c_str()), arg(4)); if (q == L"--ouvrir") { wstring s; for (size_t i = 3; i < a.size(); i++) if (a[i] != L"--essai") s += (s.empty() ? L"" : L" ") + a[i]; return Ouvre(arg(1), arg(2) == L"--args" ? s : L""); }
+    if (q == L"--fond") return Fond(arg(1), _wtoi(arg(2).c_str()), _wtoi(arg(3).c_str()), arg(4), _wtoi(arg(5).c_str()), _wtoi(arg(6).c_str()), _wtoi(arg(7).c_str()), _wtoi(arg(8).c_str())); if (q == L"--ouvrir") { wstring s; for (size_t i = 3; i < a.size(); i++) if (a[i] != L"--essai") s += (s.empty() ? L"" : L" ") + a[i]; return Ouvre(arg(1), arg(2) == L"--args" ? s : L""); }
     if (q == L"--admin") return Ouvre(arg(1), L"", L"runas"); if (q == L"--executer") { wstring l = GetCommandLineW(); size_t p = l.find(L"--executer "); l = l.substr(p + 11); size_t e = l.rfind(L" --essai"); if (e != wstring::npos) l.resize(e); wchar_t b[2048]; wcsncpy_s(b, l.c_str(), _TRUNCATE); if (Existe(l)) return Ouvre(l, L""); wstring r = PathGetArgsW(b); PathRemoveArgsW(b); PathUnquoteSpacesW(b); return Ouvre(b, r); }
     if (q == L"--fichiers") { Fil(); return FenetreFichiers(arg(1), arg(2)); } if (q == L"--reprendre") return Reprendre((HWND)_wcstoui64(arg(1).c_str(), nullptr, 10)); if (q == L"--proprietes") return Proprietes(arg(1));
     if (q == L"--effacer") return Operation(3, ListeDe(arg(1), true), L""); if (q == L"--extraire") return Operation(4, { arg(1) }, arg(2)); if (q == L"--compresser") return Operation(5, ListeDe(arg(1), true), arg(2));
@@ -194,7 +204,7 @@ int OutilPrincipal(const vector<wstring>& a) {
         EcrireFichier(Donnees() + L"\\genres.txt", Utf8(s)); PostMessageW((HWND)_wcstoui64(arg(2).c_str(), nullptr, 10), WM_APP + 7, 0, 0); return 0; }
     if (q == L"--montrer" && R.fichiers) { Fil(); return FenetreFichiers(DossierDe(arg(1)), arg(1)); }
     if (q == L"--montrer") { PIDLIST_ABSOLUTE p = ILCreateFromPathW(arg(1).c_str()); HRESULT h = p ? SHOpenFolderAndSelectItems(p, 0, nullptr, 0) : E_FAIL; if (FAILED(h)) return Ouvre(DossierDe(arg(1)), L""); ILFree(p); return 0; }
-    if (q == L"--menu") return Menu(ListeDe(arg(1), true), _wtoi(arg(2).c_str()), _wtoi(arg(3).c_str()), (HWND)_wcstoui64(arg(4).c_str(), nullptr, 10)); if (q == L"--coller") return Coller(); if (q == L"--copier") { CopierFichiers(ListeDe(arg(1), true), false); return 0; } if (q == L"--jeter") return Operation(2, ListeDe(arg(1), true), L""); if (q == L"--deposer") return Operation(arg(1) == L"copier" ? 0 : 1, ListeDe(arg(2), true), arg(3));
+    if (q == L"--menu") return Menu(ListeDe(arg(1), true), _wtoi(arg(2).c_str()), _wtoi(arg(3).c_str()), (HWND)_wcstoui64(arg(4).c_str(), nullptr, 10)); if (q == L"--coller") return Coller(); if (q == L"--copier") { CopierFichiers(ListeDe(arg(1), true), false); return 0; } if (q == L"--jeter-un") return Operation(2, { arg(1) }, L""); if (q == L"--jeter") return Operation(2, ListeDe(arg(1), true), L""); if (q == L"--deposer") return Operation(arg(1) == L"copier" ? 0 : 1, ListeDe(arg(2), true), arg(3));
     if (q == L"--capture") return Capture(); if (q == L"--demarrages") return Demarrages_(); if (q == L"--alim") return Alim(arg(1));
     if (q == L"--apps") { const wchar_t* k = L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"; DWORD c = arg(1) == L"claires"; RegEcrire(HKEY_CURRENT_USER, k, L"AppsUseLightTheme", c); RegEcrire(HKEY_CURRENT_USER, k, L"SystemUsesLightTheme", c); DWORD_PTR r; SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 300, &r); return 0; }
     return -1;

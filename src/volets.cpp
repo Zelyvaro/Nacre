@@ -1,5 +1,6 @@
 // Panneaux : centre de contrôle, calendrier, icônes de notification, petit menu, aperçus, volume, avis, Alt + Tab.
 #include "panneau.h"
+#include "ile.h"
 
 void ApercuEtat(bool);
 vector<UnAvis> g_avis;
@@ -127,16 +128,16 @@ void VoletBasculer(int x) { auto v = Unique<Controle>(); if (v->visible) { v->Ca
 // ── Calendrier et notifications ──
 struct Calendrier : Volet {
     int mois = 0, an = 0; float defil = 0, cible = 0;
-    static constexpr float W0 = 372;
+    static constexpr float W0 = 372, H0 = 404;
     float HautAvis() const { return g_avis.empty() ? 0 : std::min(4, (int)g_avis.size()) * 78.f + 46; }
-    void Ouvrir_(int x) { SYSTEMTIME t; GetLocalTime(&t); mois = t.wMonth; an = t.wYear; cible = defil = 0; Poser(x, W0, 376 + HautAvis()); anims.clear(); Montrer(!g_essai); }
+    void Ouvrir_(int x) { SYSTEMTIME t; GetLocalTime(&t); mois = t.wMonth; an = t.wYear; cible = defil = 0; Poser(x, W0, H0 + HautAvis()); anims.clear(); Montrer(!g_essai); }
     void Molette(float d) override { cible -= d * 78; Redessiner(); }
     void Peindre(Toile& g) override {
         Rf p{ MG, MG, L() - MG, Ha() - MG }; g.Panneau(p, 24); float x = p.left + 20, w = p.right - p.left - 40, y = p.top + 16;
         if (!g_avis.empty()) {
             g.Texte(L"Notifications", Boite(x + 4, y, 200, 28), 14, 600, T.texte);
             Rf b = Boite(x + w - 96, y, 96, 28); g.Plein(b, 10, Fondu(T.plein, Sur(5))); g.Texte(L"Tout effacer", b, 12.5f, 500, T.doux, Centre);
-            Ajouter(5, b, [this] { AvisRetirer(0); g_avis.clear(); Poser(X + W / 2, W0, 376); Redessiner(); BarresRedessiner(); }); y += 34;
+            Ajouter(5, b, [this] { AvisRetirer(0); g_avis.clear(); Poser(X + W / 2, W0, H0); Redessiner(); BarresRedessiner(); }); y += 34;
             float vis = std::min(4, (int)g_avis.size()) * 78.f; cible = std::clamp(cible, 0.f, std::max(0.f, g_avis.size() * 78.f - vis)); defil = Anim(3, cible, 18);
             g.Decouper(Boite(x, y, w, vis)); int i = 0;
             for (auto& a : g_avis) {
@@ -163,6 +164,9 @@ struct Calendrier : Volet {
             bool auj = ici && j == t.wDay && mois == t.wMonth && an == t.wYear; if (auj) g.Nacre({ cx - 17, cy - 17, cx + 17, cy + 17 }, 13);
             g.Texte(Format(L"%d", v), { cx - 20, cy - 18, cx + 20, cy + 18 }, 13.5f, auj ? 700 : 500, auj ? T.surAccent : ici ? T.texte : Fondu(T.doux, .45f), Centre);
         }
+        // minuteurs : ils vivent dans l'île
+        y += 252; g.Icone("horloge", x + 15, y + 17, 18, T.doux); float bx = x + 36, lw = (w - 36) / 5 - 6; const int D[] = { 5, 10, 20, 30 };
+        for (int k = 0; k < 5; k++) { bool c5 = k == 4; int id = 40 + k; Rf r = Boite(bx + k * (lw + 6) + 6, y, lw, 34); float s = Sur(id); g.Plein(r, 12, T.plein); g.Plein(r, 12, Fondu(T.appui, s)); if (c5 && ChronoLa()) g.Nacre(r, 12); g.Texte(c5 ? L"Chrono" : Format(L"%d min", D[k]), r, 12.5f, 600, c5 && ChronoLa() ? T.surAccent : T.texte, Centre); int n = c5 ? 0 : D[k] * 60; Ajouter(id, r, [this, n] { if (n) MinuteurAjouter(n); else ChronoBasculer(); Cacher(); }); }
     }
 };
 void CalendrierBasculer(int x) { auto v = Unique<Calendrier>(); if (v->visible) { v->Cacher(); return; } if (!v->Rouvrir()) return; FermerPanneaux(); AvisLire(); v->Ouvrir_(x); BarreMontrer(true); }
@@ -234,6 +238,7 @@ struct PastilleV : Surface {
     }
 };
 void Pastille(const char* ic, const wstring& t, float v) {
+    if (IleDire(ic, t, v)) return;
     static PastilleV* s = nullptr; if (!s) { s = new PastilleV; s->Creer(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT); }
     POINT c; GetCursorPos(&c); auto m = MoniteurDe(c); s->ech = m.ech; s->ic = ic; s->t = t; s->v = v; int w = (int)((250 + 2 * MG) * m.ech), h = (int)((48 + 2 * MG) * m.ech);
     s->Placer((m.r.left + m.r.right - w) / 2, AncreMenu(m).bottom - h, w, h); if (s->visible) { s->propre = true; s->Redessiner(); } else s->Montrer(false);
@@ -300,6 +305,6 @@ void PhotosPanneaux(const wstring& d, int num) {
     auto c = Unique<Controle>(); c->sons = { { L"Musique", L"", .7f, false, 0 }, { L"Navigateur", L"", .35f, false, 0 } }; c->md = { L"Titre du morceau", L"Artiste", L"", true, true };
     c->Poser(m.r.right, 372, c->Haut()); c->Photo(d + L"\\controle.png");
     g_avis = { { L"Discord", L"Nouveau message", L"On lance une partie ?", L"", L"21:04", 1 }, { L"Steam", L"Téléchargement terminé", L"Euro Truck Simulator 2", L"", L"20:51", 2 } };
-    auto k = Unique<Calendrier>(); SYSTEMTIME t; GetLocalTime(&t); k->mois = t.wMonth; k->an = t.wYear; k->Poser(m.r.right, 372, 376 + k->HautAvis()); k->Photo(d + L"\\calendrier.png"); g_avis.clear();
+    auto k = Unique<Calendrier>(); SYSTEMTIME t; GetLocalTime(&t); k->mois = t.wMonth; k->an = t.wYear; k->Poser(m.r.right, k->W0, k->H0 + k->HautAvis()); k->Photo(d + L"\\calendrier.png"); g_avis.clear();
     auto e = Unique<MenuP>(); e->e = { { "cadenas", L"Verrouiller", {} }, { "lune", L"Mettre en veille", {} }, { nullptr, L"", {} }, { "redemarrer", L"Redémarrer", {} }, { "alim", L"Arrêter", {}, true } }; e->ech = m.ech; e->Placer(0, 0, (int)((250 + 52) * m.ech), (int)((14 + 38 * 4 + 11 + 52) * m.ech)); e->Photo(d + L"\\petit.png");
 }

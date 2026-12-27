@@ -210,7 +210,7 @@ void Reglages::Lire() {
         else if (k == L"cacher") d.cacher = b; else if (k == L"autres") d.autres = v;
         else if (k == L"fond") d.fond = v; else if (k == L"icones") d.icones = b;
         else if (k == L"secondes") d.secondes = b; else if (k == L"avis") d.avis = b;
-        else if (k == L"maj") d.maj = b; else if (k == L"cadres") d.cadres = b; else if (k == L"curseurs") d.curseurs = b; else if (k == L"fichiers") d.fichiers = b; else if (k == L"presse") d.presse = b; else if (k == L"epingle" && !v.empty()) d.epingles.push_back(v);
+        else if (k == L"maj") d.maj = b; else if (k == L"cadres") d.cadres = b; else if (k == L"curseurs") d.curseurs = b; else if (k == L"fichiers") d.fichiers = b; else if (k == L"presse") d.presse = b; else if (k == L"ile") d.ile = b; else if (k == L"ilejeu") d.ileJeu = b; else if (k == L"fondecran") { size_t q = v.find(L'|'); if (q != wstring::npos) d.fonds[v.substr(0, q)] = v.substr(q + 1); } else if (k == L"epingle" && !v.empty()) d.epingles.push_back(v);
     }
     *this = d;
 }
@@ -218,6 +218,7 @@ void Reglages::Ecrire() const {
     wstring s = L"theme=" + theme + L"\naccent=" + accent + Format(L"\ntaille=%d\ncacher=%d\n", taille, cacher)
         + L"autres=" + autres + L"\nfond=" + fond + Format(L"\nicones=%d\nsecondes=%d\navis=%d\nmaj=%d\n", icones, secondes, avis, maj);
     s += Format(L"cadres=%d\ncurseurs=%d\nfichiers=%d\npresse=%d\n", cadres, curseurs, fichiers, presse);
+    s += Format(L"ile=%d\nilejeu=%d\n", ile, ileJeu); for (auto& f : fonds) s += L"fondecran=" + f.first + L"|" + f.second + L"\n";
     for (auto& e : epingles) s += L"epingle=" + e + L"\n";
     EcrireFichier(Donnees() + L"\\reglages.ini", Utf8(s));
 }
