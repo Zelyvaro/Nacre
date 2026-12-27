@@ -153,7 +153,8 @@ struct Barre : Surface {
         if (!q.id.empty()) e.push_back({ "plus", q.fen.empty() ? L"Ouvrir" : L"Nouvelle fenêtre", [q] { LancerApp(q.id); } });
         if (!q.id.empty()) e.push_back({ "epingle", q.epingle ? L"Détacher de la barre" : L"Garder dans la barre", [this, q] { Epingler(q.id, !q.epingle); } });
         wstring exe; if (!q.fen.empty()) { DWORD p; GetWindowThreadProcessId(q.fen[0].h, &p); exe = CheminDuProcessus(p); }
-        if (!exe.empty() && Bas(exe).find(L"applicationframehost") == wstring::npos) e.push_back({ "dossier", L"Emplacement du fichier", [exe] { Outil(L"--montrer \"" + exe + L"\""); } });
+        if (!exe.empty() && Bas(exe).find(L"applicationframehost") == wstring::npos) e.push_back({ "dossier", L"Emplacement du fichier", [exe] { Outil(L"--montrer \"" + exe + L"\""); } }); else if (!q.id.empty()) e.push_back({ "dossier", L"Emplacement du fichier", [c = CibleApp(q.id)] { Outil(L"--emplacement \"" + c + L"\""); } });
+        if (!q.id.empty()) { e.push_back({ "lien", L"Créer un raccourci sur le bureau", [c = CibleApp(q.id)] { Outil(L"--raccourci \"" + c + L"\""); } }); POINT s; GetCursorPos(&s); e.push_back({ "grille", L"Toutes les options", [c = CibleApp(q.id), s, ep = q.epingle] { MenuComplet({ c }, s, ep ? L"m1" : L"m0"); } }); }
         if (!q.fen.empty()) {
             e.push_back({ nullptr, L"", {} });
             e.push_back({ "croix", q.fen.size() > 1 ? L"Tout fermer" : L"Fermer", [q] { for (auto& f : q.fen) PostMessageW(f.h, WM_SYSCOMMAND, SC_CLOSE, 0); }, true });

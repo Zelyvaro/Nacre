@@ -55,6 +55,8 @@ struct MenuP : Volet {
     }
 };
 void MenuPetit(int x, int y, vector<Entree> e) { auto v = Unique<MenuP>(); v->e = std::move(e); v->px = x; v->py = y; v->Go(); }
+bool MenuDehors() { HWND h = GetForegroundWindow(); wchar_t t[40] = L""; if (!h || !IsWindowVisible(h)) return false; GetWindowTextW(h, t, 40); return !wcscmp(t, L"Petit menu Nacre"); }
+void MenuComplet(const vector<wstring>& v, POINT p, const wstring& suite) { wstring s; for (auto& c : v) s += c + L"\n"; wstring f = Donnees() + Format(L"\\liste-%llu.txt", GetTickCount64()); EcrireFichier(f, Utf8(s)); AllowSetForegroundWindow(ASFW_ANY); Outil(L"--menu \"" + f + L"\"" + Format(L" %d %d 0 \"", p.x, p.y) + suite + L"\""); }
 Surface* MenuPetitSurface() { return Unique<MenuP>(); }
 
 void Alim(int q) {

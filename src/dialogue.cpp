@@ -60,6 +60,10 @@ static bool Cache(wstring l, Suivi_* s) {        // programme de Windows sans fe
 }
 int Operation(int q, vector<wstring> v, const wstring& dest) {
     v.erase(std::remove_if(v.begin(), v.end(), [](auto& f) { return f.empty() || f[0] == L':'; }), v.end()); if (v.empty()) return 0; bool renommer = false;
+    if (q == 2 && !IsUserAnAdmin()) {             // raccourcis du bureau commun à tous : Windows demande l'accord, puis un autre Nacre les jette
+        wstring l; for (auto i = v.begin(); i != v.end();) { HANDLE h = CreateFileW(i->c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr); if (h == INVALID_HANDLE_VALUE && GetLastError() == ERROR_ACCESS_DENIED) { l += *i + L"\n"; i = v.erase(i); } else { if (h != INVALID_HANDLE_VALUE) CloseHandle(h); ++i; } }
+        if (!l.empty()) { wstring f = Donnees() + Format(L"\\liste-%u-%llu.txt", GetCurrentProcessId(), GetTickCount64()), a = L"--jeter \"" + f + L"\""; EcrireFichier(f, Utf8(l)); wchar_t moi[MAX_PATH]; GetModuleFileNameW(nullptr, moi, MAX_PATH); if ((INT_PTR)ShellExecuteW(nullptr, L"runas", moi, a.c_str(), nullptr, SW_SHOWNORMAL) <= 32) DeleteFileW(f.c_str()); if (v.empty()) return 0; }
+    }
     if (q <= 1) {                                 // déplacer sur place : rien à faire ; copier sur place : un double ; ailleurs, on demande si des noms existent déjà
         vector<wstring> g; int pris = 0; wstring d = dest; while (d.size() > 3 && d.back() == L'\\') d.pop_back(); wstring db = d; if (db.back() != L'\\') db += L'\\'; bool ici = false;
         for (auto& f : v) { wstring s = DossierDe(f); if (s.size() == 2) s += L'\\'; bool m = !_wcsicmp(s.c_str(), d.c_str()); if (m && q == 1) continue; wstring b = Bas(f) + L"\\"; if (Bas(db).rfind(b, 0) == 0 && (GetFileAttributesW(f.c_str()) & FILE_ATTRIBUTE_DIRECTORY)) { Question(nullptr, "info", L"Impossible", L"Un dossier ne peut pas aller dans lui-même.", { L"OK" }); continue; } if (m) ici = true; else if (Existe(db + NomDe(f))) pris++; g.push_back(f); } v.swap(g); if (v.empty()) return 0;

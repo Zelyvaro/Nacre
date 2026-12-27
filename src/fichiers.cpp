@@ -10,6 +10,7 @@
 #include <deque>
 #include <set>
 #include <atomic>
+HRESULT DonneesDe(const vector<PIDLIST_ABSOLUTE>& v, IDataObject** d);      // bureau.cpp
 
 struct Element { wstring nom, chemin, ext, origine; uint64_t taille = 0; FILETIME date{}; DWORD attr = 0; bool dossier = false, sel = false; };
 struct Onglet { wstring chemin; vector<wstring> avant, apres; float defile = 0; };
@@ -180,7 +181,7 @@ struct Fichiers : Surface {
             if (ecr) { sep(); e.push_back({ "terminal", L"Terminal ici", [this] { ::Ouvrir(L"wt.exe", L"-d \"" + O().chemin + L"\\.\""); } }); e.push_back({ "info", L"Propriétés", [this] { Outil(L"--proprietes \"" + O().chemin + (O().chemin.back() == L'\\' ? L"\\\"" : L"\"")); } }); }
         } else if (Poubelle()) { e.push_back({ "retour", L"Restaurer", [this] { Restaurer(); } }); e.push_back({ "corbeille", L"Supprimer définitivement", [this] { Jeter(true); }, true, L"Suppr" }); }
         else {
-            auto& x = tous[vus[i]]; bool dos = x.dossier; wstring c = x.chemin; e.push_back({ dos ? "dossier" : "sortie", L"Ouvrir", [this] { OuvrirChoix(); }, false, L"Entrée" });
+            if (R.options) { Outil(L"--menu " + Liste() + Format(L" %d %d %llu", p.x, p.y, (uint64_t)h)); return; } auto& x = tous[vus[i]]; bool dos = x.dossier; wstring c = x.chemin; e.push_back({ dos ? "dossier" : "sortie", L"Ouvrir", [this] { OuvrirChoix(); }, false, L"Entrée" });
             if (dos && un) { e.push_back({ "plus", L"Nouvel onglet", [this, c] { NouvelOnglet(c); } }); bool fa = std::find(favoris.begin(), favoris.end(), c) != favoris.end(); e.push_back({ "epingle", fa ? L"Détacher du côté" : L"Épingler sur le côté", [this, c, fa] { if (fa) favoris.erase(std::find(favoris.begin(), favoris.end(), c)); else favoris.push_back(c); Garder(); Redessiner(); } }); }
             if (un && Parmi(x.ext, L" exe msi bat cmd lnk ")) e.push_back({ "cadenas", L"Ouvrir en administrateur", [c] { Outil(L"--admin \"" + c + L"\""); } }); if (un && Parmi(x.ext, L" zip 7z rar tar gz ")) e.push_back({ "zip", L"Extraire ici", [this] { Extraire(); } });
             sep(); e.push_back({ "couper", L"Couper", [this] { Copier(true); }, false, L"Ctrl X" }); e.push_back({ "copier", L"Copier", [this] { Copier(false); }, false, L"Ctrl C" }); if (un) e.push_back({ "crayon", L"Renommer", [this] { Renommer(); }, false, L"F2" }); e.push_back({ "corbeille", L"Supprimer", [this] { Jeter(false); }, true, L"Suppr" });
@@ -216,10 +217,10 @@ struct Fichiers : Surface {
     bool Deplacable(float, float y) override { return y < 48; }
 
     // ── Glisser-déposer ──
-    void Tirer() { vector<PIDLIST_ABSOLUTE> v; for (auto e : Choix()) if (auto p = ILCreateFromPathW(e->chemin.c_str())) v.push_back(p); ComPtr<IDataObject> d; if (!v.empty() && SUCCEEDED(SHCreateDataObject(nullptr, (UINT)v.size(), (PCUITEMID_CHILD_ARRAY)v.data(), nullptr, IID_PPV_ARGS(&d)))) { DWORD e = 0; moi = d; SHDoDragDrop(h, d.Get(), nullptr, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK, &e); moi.Reset(); } for (auto p : v) ILFree(p); }
+    void Tirer() { vector<PIDLIST_ABSOLUTE> v; for (auto e : Choix()) if (auto p = ILCreateFromPathW(e->chemin.c_str())) v.push_back(p); ComPtr<IDataObject> d; if (!v.empty() && SUCCEEDED(DonneesDe(v, &d))) { DWORD e = 0; moi = d; SHDoDragDrop(h, d.Get(), nullptr, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK, &e); moi.Reset(); } for (auto p : v) ILFree(p); }
     struct Cote { Rf r; wstring c; }; vector<Cote> cotes; wstring vers;
     wstring Arrivee(POINTL p, int& i) { POINT q{ p.x, p.y }; ScreenToClient(h, &q); float x = q.x / ech, y = q.y / ech; i = -1; for (auto& c : cotes) if (x >= c.r.left && x < c.r.right && y >= c.r.top && y < c.r.bottom) return c.c == L"pc" ? L"" : c.c; if (Special() || Poubelle()) return Poubelle() ? L"corbeille" : L""; int k = Dessous(x, y); if (k >= 0 && tous[vus[k]].dossier && !(moi && tous[vus[k]].sel)) { i = k; return tous[vus[k]].chemin; } return O().chemin; }
-    struct Depot : IDropTarget {
+    struct DepotFichiers : IDropTarget {
         Fichiers* f; vector<wstring> v; ULONG __stdcall AddRef() override { return 2; } ULONG __stdcall Release() override { return 1; } HRESULT __stdcall QueryInterface(REFIID i, void** p) override { if (i == IID_IUnknown || i == IID_IDropTarget) { *p = this; return S_OK; } *p = nullptr; return E_NOINTERFACE; }
         void Effet(DWORD k, POINTL p, DWORD* e) { int i; wstring d = f->Arrivee(p, i); if (i != f->cible || d != f->vers) { f->cible = i; f->vers = d; f->Redessiner(); } if (d.empty() || v.empty() || (f->moi && d == f->O().chemin)) { *e = DROPEFFECT_NONE; return; } bool meme = d == L"corbeille" || (towupper(d[0]) == towupper(v[0][0]) && d[1] == v[0][1]); DWORD q = (k & MK_CONTROL) ? DROPEFFECT_COPY : (k & MK_SHIFT) || meme ? DROPEFFECT_MOVE : DROPEFFECT_COPY; if (!(*e & q)) q = *e & (DROPEFFECT_COPY | DROPEFFECT_MOVE); if (q == (DROPEFFECT_COPY | DROPEFFECT_MOVE)) q = DROPEFFECT_COPY; *e = q; }
         HRESULT __stdcall DragEnter(IDataObject* o, DWORD k, POINTL p, DWORD* e) override { v = FichiersDans(o); Effet(k, p, e); return S_OK; } HRESULT __stdcall DragOver(DWORD k, POINTL p, DWORD* e) override { Effet(k, p, e); return S_OK; } HRESULT __stdcall DragLeave() override { f->cible = -1; f->vers.clear(); f->Redessiner(); return S_OK; }
@@ -233,6 +234,9 @@ struct Fichiers : Surface {
         case WM_APP + 51: f = true; if (renomme < 0 && !chercheTout) SetTimer(h, 9, 160, nullptr); return 0;
         case WM_APP + 52: { f = true; std::unique_ptr<Vignette> v((Vignette*)l); vign[v->cle] = v->w ? BitmapDe(v->px.data(), v->w, v->h) : nullptr; Redessiner(); return 0; }
         case WM_APP + 5: f = true; Renommer(); return 0;
+        case WM_APP + 53: {                      // choisi dans le menu complet
+            f = true; auto v = Choix(); if (v.empty()) return 0; wstring c = v[0]->chemin; if (w == 1) OuvrirChoix(); else if (w == 2) NouvelOnglet(c); else if (w == 4) Compresser(); else if (w == 5) Extraire();
+            else if (w == 3) { auto i = std::find(favoris.begin(), favoris.end(), c); if (i != favoris.end()) favoris.erase(i); else favoris.push_back(c); Garder(); Redessiner(); } return 0; }
         case WM_TIMER: if (w == 9) { f = true; KillTimer(h, 9); if (renomme < 0) Charger(true); } return 0;
         case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN: {
             SetFocus(h); fige = false; if (!oeil.empty()) { oeil.clear(); Redessiner(); f = true; return 0; } if (renomme >= 0) { Rf r = renom.r; if (x >= r.left - 6 && x < r.right + 6 && y >= r.top && y < r.bottom) { f = true; renom.Souris(x, false); Redessiner(); return 0; } Valider(); } if (!dans()) { if (foyer == 1) foyer = 0; return 0; } f = true; foyer = 0; int i = Dessous(x, y); bool ctrl = (w & MK_CONTROL), maj = (w & MK_SHIFT);

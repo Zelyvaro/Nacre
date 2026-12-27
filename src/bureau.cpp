@@ -17,7 +17,8 @@ static std::map<wstring, std::pair<int, POINT>> g_vers;      // places demandée
 struct Attente { wstring nom, cle; ULONGLONG fin; }; static vector<Attente> g_attend;   // fichiers en route vers un dossier
 static int g_cib = -1, g_viseI = -1; static float g_cibT = 0; static double g_cibDep = 0, g_cibDer = 0;   // icône visée pendant un glisser
 static struct { wstring cle, membre; } g_sortie;             // icône tirée hors d'un dossier
-static int Tl(const Elem& e) { return e.grande ? 2 : 1; }
+struct Pose { int i, ec, c, l, t; }; static vector<Pose> g_poses; static int g_tenue = -1;      // où iront les icônes tenues, et celle qu'on a prise
+static bool Recoit(const Elem& e); static int Tl(const Elem& e) { return e.grande ? 2 : 1; }
 static Rf Tuile(const Elem& e) { return e.grande ? Boite(CL - 79, 10, 158, 158) : Boite(CL / 2 - 28, 3, 56, 56); }
 // jusqu'à 4 icônes : deux colonnes et des icônes plus grandes ; les rangées vides ne comptent pas
 static Rf MiniGrand(int i, int n) { int k = n <= 4 ? 2 : 3, rangs = std::min(k, (n + k - 1) / k); float t = k == 2 ? 58.f : 40.f, e = k == 2 ? 10.f : 5.f, l = k * (t + e) - e, h = rangs * (t + e) - e; return Boite(CL - l / 2 + (i % k) * (t + e), 89 - h / 2 + (i / k) * (t + e), t, t); }
@@ -36,8 +37,8 @@ static void Placer(Elem& e) {
     for (int ec = 0; ec < (int)g_mon.size(); ec++) { int c, l; Grille(ec, c, l); for (int x = 0; x < c; x++) for (int y = 0; y < l; y++) if (Libre(ec, x, y, Tl(e), &e)) { e.ecran = ec; e.col = x; e.lig = y; return; } }
     e.ecran = e.col = e.lig = 0;
 }
-// au plus près de la case demandée, en descendant puis vers la droite
-static void Caser(Elem& e, int ec, int c, int l) { int nc, nl; Grille(ec, nc, nl); c = std::clamp(c, 0, std::max(0, nc - Tl(e))); l = std::clamp(l, 0, std::max(0, nl - Tl(e))); for (int k = 0; k < nc * nl; k++) { int i = (c * nl + l + k) % (nc * nl); if (Libre(ec, i / nl, i % nl, Tl(e), &e)) { e.ecran = ec; e.col = i / nl; e.lig = i % nl; return; } } Placer(e); }
+// au plus près de la case demandée ; à distance égale, en dessous puis à droite
+static void Caser(Elem& e, int ec, int c, int l) { int nc, nl; Grille(ec, nc, nl); c = std::clamp(c, 0, std::max(0, nc - Tl(e))); l = std::clamp(l, 0, std::max(0, nl - Tl(e))); int bc = -1, bl = 0; float bd = 1e9f; for (int x = 0; x < nc; x++) for (int y = 0; y < nl; y++) { float dx = (float)(x - c), dy = (float)(y - l), d = dx * dx + dy * dy * 1.1f + (dy < 0 ? .3f : 0) + (dx < 0 ? .2f : 0) - (dy > 0 && !dx ? .15f : 0); if (d < bd && Libre(ec, x, y, Tl(e), &e)) { bd = d; bc = x; bl = y; } } if (bc >= 0) { e.ecran = ec; e.col = bc; e.lig = bl; } else Placer(e); }
 static bool CaseEcran(POINT q, int& ec, int& c, int& l) { ec = -1; for (int i = 0; i < (int)g_mon.size(); i++) if (PtInRect(&g_mon[i].r, q)) ec = i; if (ec < 0) return false; auto& m = g_mon[ec]; int nc, nl; Grille(ec, nc, nl); c = std::clamp((int)(((q.x - m.r.left) / m.ech - MARGE) / CL), 0, nc - 1); l = std::clamp((int)(((q.y - m.r.top) / m.ech - MARGE) / CH), 0, nl - 1); return true; }
 static void Garder() { wstring s; for (auto& e : g_el) s += e.chemin + Format(L"\t%d\t%d\t%d\n", e.ecran, e.col, e.lig); EcrireFichier(Donnees() + L"\\bureau.txt", Utf8(s)); }
 void BureauRelire() {
@@ -107,10 +108,11 @@ static void Dessiner(HDC dc, RECT z) {
         auto& e = g_el[i]; RECT c = Case(e), x; if (!IntersectRect(&x, &c, &z)) continue; float k = g_mon[std::min((size_t)e.ecran, g_mon.size() - 1)].ech; rt->SetTransform(D2D1::Matrix3x2F::Scale(k, k) * D2D1::Matrix3x2F::Translation((float)(c.left - z.left), (float)(c.top - z.top)));
         float ew = CL * Tl(e), eh = CH * Tl(e), cib = i == g_cib ? g_cibT : 0; if (e.sel) { g.Plein({ 3, 2, ew - 3, eh - 4 }, 14, C(0xFFFFFF, .16f)); g.Contour({ 3, 2, ew - 3, eh - 4 }, 14, C(0xFFFFFF, .22f)); } else if (i == g_vise && !e.poch) g.Plein({ 3, 2, CL - 3, CH - 4 }, 14, C(0xFFFFFF, .09f));
         Rf ic = Boite(CL / 2 - 23, 11, 46, 46); if (e.poch) DessinerPochette(g, e, i == g_vise, cib);
-        else { if (cib > .01f) { Rf t = Gonfler(Boite(CL / 2 - 28, 3, 56, 56), .74f + .36f * cib); float ray = (t.right - t.left) * .29f; Verre(g, e, t, ray, cib); g.Plein(t, ray, C(0xFFFFFF, .16f * cib)); g.NacreContour(t, ray, cib, 1.6f); Rf v = MiniDe(t, 0, 2); ic = { ic.left + (v.left - ic.left) * cib, ic.top + (v.top - ic.top) * cib, ic.right + (v.right - ic.right) * cib, ic.bottom + (v.bottom - ic.bottom) * cib }; }
+        else { if (cib > .01f && (!g_tire || Recoit(e))) { g.Plein({ 3, 2, ew - 3, eh - 4 }, 16, C(0xFFFFFF, .14f * cib)); g.NacreContour({ 3, 2, ew - 3, eh - 4 }, 16, cib, 1.8f); ic = Gonfler(ic, 1 + .2f * cib); } else if (cib > .01f) { Rf t = Gonfler(Boite(CL / 2 - 28, 3, 56, 56), .74f + .36f * cib); float ray = (t.right - t.left) * .29f; Verre(g, e, t, ray, cib); g.Plein(t, ray, C(0xFFFFFF, .16f * cib)); g.NacreContour(t, ray, cib, 1.6f); Rf v = MiniDe(t, 0, 2); ic = { ic.left + (v.left - ic.left) * cib, ic.top + (v.top - ic.top) * cib, ic.right + (v.right - ic.right) * cib, ic.bottom + (v.bottom - ic.bottom) * cib }; }
             if (g.App(e.source, ic)) {} else g.Icone("appli", CL / 2, 34, 34, C(0xFFFFFF, .5f)); }
         float ny = e.grande ? 172.f : 61.f, eb = e.grande ? 192.f : eh - 8; for (auto o : { 1.f, 2.f }) g.Texte(e.nom, { 6, ny + o, ew - 6, eb + o }, 12, e.poch ? 600 : 500, C(0, .45f), Centre, !e.grande); g.Texte(e.nom, { 6, ny, ew - 6, eb }, 12, e.poch ? 600 : 500, C(0xFFFFFF), Centre, !e.grande);
     }
+    for (auto& a : g_poses) { Elem e; e.ecran = a.ec; e.col = a.c; e.lig = a.l; e.grande = a.t == 2; RECT c = Case(e), x; if (!IntersectRect(&x, &c, &z)) continue; float k = g_mon[a.ec].ech; rt->SetTransform(D2D1::Matrix3x2F::Scale(k, k) * D2D1::Matrix3x2F::Translation((float)(c.left - z.left), (float)(c.top - z.top))); Rf q{ 5, 4, CL * a.t - 5, CH * a.t - 6 }; g.Plein(q, 16, C(0xFFFFFF, .12f)); g.NacreContour(q, 16, .95f, 1.6f); }
     if (g_rect) { rt->SetTransform(D2D1::Matrix3x2F::Identity()); Rf q{ (float)std::min(g_a.x, g_b.x) - z.left, (float)std::min(g_a.y, g_b.y) - z.top, (float)std::max(g_a.x, g_b.x) - z.left, (float)std::max(g_a.y, g_b.y) - z.top }; g.Plein(q, 8, C(0xFFFFFF, .10f)); g.NacreContour(q, 8, .9f); }
     rt->EndDraw(); GdiFlush(); BitBlt(dc, z.left, z.top, w, h, md, 0, 0, SRCCOPY); SelectObject(md, v); DeleteObject(b); DeleteDC(md);
 }
@@ -123,6 +125,23 @@ static bool Choix() { for (auto& e : g_el) if (e.sel && !e.poch) return true; re
 static wstring Liste() { wstring s; for (auto& e : g_el) if (e.sel && !e.poch) s += e.chemin + L"\n"; wstring f = Donnees() + Format(L"\\liste-%llu.txt", GetTickCount64()); EcrireFichier(f, Utf8(s)); return L"\"" + f + L"\""; }
 
 // ── Glisser-déposer ──
+// Le groupe tenu garde sa forme : la case de l'icône prise décide, les autres suivent avec leurs écarts d'origine.
+static vector<Pose> Disposer(POINT q) {
+    vector<Pose> v; if (g_tenue < 0 || g_tenue >= (int)g_el.size()) return v; int ec, c, l; if (!CaseEcran(q, ec, c, l)) return v; auto& m = g_mon[ec]; int nc, nl; Grille(ec, nc, nl); RECT o = Case(g_el[g_tenue]); POINT p = q; ScreenToClient(g_bureau, &p);
+    float gx = ((p.x - g_a.x + o.left + g_tout.left - m.r.left) / m.ech - MARGE) / CL, gy = ((p.y - g_a.y + o.top + g_tout.top - m.r.top) / m.ech - MARGE) / CH; int x0 = 999, y0 = 999, x1 = -999, y1 = -999;
+    for (int i = 0; i < (int)g_el.size(); i++) { auto& e = g_el[i]; if (!e.sel) continue; RECT r = Case(e); float k = g_mon[std::min((size_t)e.ecran, g_mon.size() - 1)].ech; int dx = (int)lroundf((r.left - o.left) / k / CL), dy = (int)lroundf((r.top - o.top) / k / CH), t = Tl(e); v.push_back({ i, ec, dx, dy, t }); x0 = std::min(x0, dx); y0 = std::min(y0, dy); x1 = std::max(x1, dx + t); y1 = std::max(y1, dy + t); }
+    if (x1 - x0 > nc || y1 - y0 > nl) return {};      // trop grand pour cet écran
+    auto borne = [](int a, int b, int c) { return std::clamp(a, b, std::max(b, c)); }; int bx = borne((int)lroundf(gx), -x0, nc - x1), by = borne((int)lroundf(gy), -y0, nl - y1), mx = bx, my = by; float bd = 1e9f;
+    auto libre = [&](int x, int y) { for (auto& a : v) for (auto& e : g_el) if (!e.sel && e.ecran == ec && e.col >= 0 && x + a.c < e.col + Tl(e) && e.col < x + a.c + a.t && y + a.l < e.lig + Tl(e) && e.lig < y + a.l + a.t) return false; return true; };
+    for (int x = bx - 1; x <= bx + 1; x++) for (int y = by - 1; y <= by + 1; y++) if (x >= -x0 && x <= nc - x1 && y >= -y0 && y <= nl - y1) { float d = hypotf(x - gx, y - gy); if (d < bd && d < 1.05f && libre(x, y)) { bd = d; mx = x; my = y; } }      // place libre juste à côté, sinon les icônes gênantes se poussent
+    for (auto& a : v) { a.c += mx; a.l += my; } return v;
+}
+static void Montrer_(vector<Pose> v) { auto un = [](const Pose& a) { Elem e; e.ecran = a.ec; e.col = a.c; e.lig = a.l; e.grande = a.t == 2; RECT r = Case(e); InvalidateRect(g_bureau, &r, FALSE); }; if (v.size() == g_poses.size() && std::equal(v.begin(), v.end(), g_poses.begin(), [](auto& a, auto& b) { return a.ec == b.ec && a.c == b.c && a.l == b.l; })) return; for (auto& a : g_poses) un(a); g_poses.swap(v); for (auto& a : g_poses) un(a); }
+static bool Reposer(POINT q) {
+    auto v = Disposer(q); if (v.empty()) return false; if (v.size() == 1) { auto& a = v[0]; Caser(g_el[a.i], a.ec, a.c, a.l); Garder(); InvalidateRect(g_bureau, nullptr, FALSE); return true; }
+    for (auto& a : v) g_el[a.i].col = -5; vector<std::pair<Elem*, POINT>> pousse; for (auto& e : g_el) if (e.col >= 0) for (auto& a : v) if (e.ecran == a.ec && a.c < e.col + Tl(e) && e.col < a.c + a.t && a.l < e.lig + Tl(e) && e.lig < a.l + a.t) { pousse.push_back({ &e, { e.col, e.lig } }); break; }
+    for (auto& x : pousse) x.first->col = -5; for (auto& a : v) { auto& e = g_el[a.i]; e.ecran = a.ec; e.col = a.c; e.lig = a.l; } for (auto& x : pousse) Caser(*x.first, v[0].ec, x.second.x, x.second.y); Garder(); InvalidateRect(g_bureau, nullptr, FALSE); return true;
+}
 static void Deplacer(POINT q) {
     int ec, c, l; if (!CaseEcran(q, ec, c, l)) return; vector<Elem*> s; for (auto& e : g_el) if (e.sel) { e.col = -5; s.push_back(&e); } for (auto e : s) Caser(*e, ec, c, l); Garder(); InvalidateRect(g_bureau, nullptr, FALSE);
 }
@@ -136,19 +155,32 @@ void BureauFormat(const wstring& k, bool gr) {
 static void Avancer() { double m = Maintenant(); float d = (float)std::min(.05, m - g_cibDer); g_cibDer = m; if (g_cib < 0) return; g_cibT += ((m - g_cibDep > .12 ? 1.f : 0.f) - g_cibT) * (1 - expf(-16 * d)); Redes(g_cib); }
 static bool Arme() { return g_cib >= 0 && Maintenant() - g_cibDep > .2; }
 static void Viser(int i) { if (i == g_cib) { Avancer(); return; } Redes(g_cib); g_cib = i; g_cibT = 0; g_cibDep = g_cibDer = Maintenant(); if (i >= 0) SetTimer(g_bureau, 3, 15, nullptr); else KillTimer(g_bureau, 3); }
+static bool Corbeille(const Elem& e) { return e.chemin[0] == L':'; }
+static bool Recoit(const Elem& e) { DWORD a; return !e.poch && (Corbeille(e) || ((a = GetFileAttributesW(e.chemin.c_str())) != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY))); }      // corbeille ou vrai dossier : on lâche dessus
 static int Cible(POINT q) {
-    ScreenToClient(g_bureau, &q); int i = Sous(q); if (i < 0) return -1; auto& e = g_el[i]; if (e.chemin == g_sortie.cle || (g_tire && g_sortie.cle.empty() && e.sel)) return -1; RECT c = Case(e); float k = g_mon[std::min((size_t)e.ecran, g_mon.size() - 1)].ech, x = (q.x - c.left) / k, y = (q.y - c.top) / k; Rf t = Tuile(e); if (x < t.left - 2 || x > t.right + 2 || y < t.top - 2 || y > t.bottom + 4) return -1; if (e.poch) return i;
-    if (!g_tire || e.chemin[0] == L':' || (GetFileAttributesW(e.chemin.c_str()) & FILE_ATTRIBUTE_DIRECTORY)) return -1; if (g_sortie.cle.empty()) for (auto& o : g_el) if (o.sel && (o.poch || o.chemin[0] == L':')) return -1; return i;
+    ScreenToClient(g_bureau, &q); int i = Sous(q); if (i < 0) return -1; auto& e = g_el[i]; if (e.chemin == g_sortie.cle || (g_tire && g_sortie.cle.empty() && e.sel)) return -1; if (Recoit(e)) { if (!g_tire || Corbeille(e) || !g_sortie.cle.empty()) return i; for (auto& o : g_el) if (o.sel && !o.poch && !Corbeille(o)) return i; return -1; } RECT c = Case(e); float k = g_mon[std::min((size_t)e.ecran, g_mon.size() - 1)].ech, x = (q.x - c.left) / k, y = (q.y - c.top) / k; Rf t = Tuile(e); if (x < t.left - 2 || x > t.right + 2 || y < t.top - 2 || y > t.bottom + 4) return -1; if (e.poch) return i;
+    if (!g_tire) return -1; if (g_sortie.cle.empty()) for (auto& o : g_el) if (o.sel && (o.poch || o.chemin[0] == L':')) return -1; return i;
+}
+// Un dossier d'icônes jeté : ses icônes avec lui, ou seulement le dossier
+static void Jeter(const vector<wstring>& v) { wstring s; for (auto& c : v) if (c[0] != L':') s += c + L"\n"; if (s.empty()) return; wstring f = Donnees() + Format(L"\\liste-%llu.txt", GetTickCount64()); EcrireFichier(f, Utf8(s)); Outil(L"--jeter \"" + f + L"\""); }
+void BureauJeter(const vector<wstring>& v) { Jeter(v); }
+static void DemanderJeter(const vector<wstring>& po, POINT p) {
+    vector<wstring> v; for (auto& k : po) if (auto d = PochetteDe(k)) for (auto& c : PochetteMembres(*d)) v.push_back(c); int n = (int)v.size(); MenuPetit(p.x, p.y, { { "corbeille", n > 1 ? Format(L"Jeter les %d icônes", n) : L"Jeter l'icône", [v] { Jeter(v); }, true }, { "grille", L"Garder les icônes", [po] { for (auto& k : po) PochetteSeparer(k); PochettesChange(); } } });
+}
+HRESULT DonneesDe(const vector<PIDLIST_ABSOLUTE>& v, IDataObject** d) {      // SHCreateDataObject ne donne pas CF_HDROP sans dossier parent
+    ComPtr<IShellItemArray> a; HRESULT h = SHCreateShellItemArrayFromIDLists((UINT)v.size(), (PCIDLIST_ABSOLUTE_ARRAY)v.data(), &a); return FAILED(h) ? h : a->BindToHandler(nullptr, BHID_DataObject, IID_PPV_ARGS(d));
 }
 struct Depot : IDropTarget {
     ULONG __stdcall AddRef() override { return 2; } ULONG __stdcall Release() override { return 1; } HRESULT __stdcall QueryInterface(REFIID i, void** p) override { if (i == IID_IUnknown || i == IID_IDropTarget) { *p = this; return S_OK; } *p = nullptr; return E_NOINTERFACE; }
     DWORD Effet(DWORD k, DWORD ok) { DWORD e = g_tire ? DROPEFFECT_MOVE : (k & MK_CONTROL) ? DROPEFFECT_COPY : (k & MK_SHIFT) ? DROPEFFECT_MOVE : (ok & DROPEFFECT_MOVE) ? DROPEFFECT_MOVE : (ok & DROPEFFECT_COPY) ? DROPEFFECT_COPY : ok & DROPEFFECT_LINK; return e; }
-    HRESULT __stdcall DragEnter(IDataObject*, DWORD k, POINTL p, DWORD* e) override { *e = Effet(k, *e); Viser(Cible({ p.x, p.y })); return S_OK; } HRESULT __stdcall DragOver(DWORD k, POINTL p, DWORD* e) override { *e = Effet(k, *e); Viser(Cible({ p.x, p.y })); return S_OK; } HRESULT __stdcall DragLeave() override { Viser(-1); return S_OK; }
+    HRESULT __stdcall DragEnter(IDataObject*, DWORD k, POINTL p, DWORD* e) override { *e = Effet(k, *e); Survoler({ p.x, p.y }); return S_OK; } HRESULT __stdcall DragOver(DWORD k, POINTL p, DWORD* e) override { *e = Effet(k, *e); Survoler({ p.x, p.y }); return S_OK; } HRESULT __stdcall DragLeave() override { Viser(-1); Montrer_({}); FantomeSerrer(false); return S_OK; }
+    void Survoler(POINT p) { int i = Cible(p); Viser(i); bool serre = i >= 0 && (g_el[i].poch || Recoit(g_el[i]) || Arme()); FantomeSerrer(serre); Montrer_(g_tire && g_sortie.cle.empty() && !serre ? Disposer(p) : vector<Pose>{}); }
     HRESULT __stdcall Drop(IDataObject* d, DWORD k, POINTL pt, DWORD* e) override {
-        POINT p{ pt.x, pt.y }, q = p; ScreenToClient(g_bureau, &q); int i = Sous(q); bool ici = i >= 0 && !g_el[i].poch && (g_sortie.cle.empty() ? !g_el[i].sel : true) && (g_el[i].chemin[0] == L':' || (GetFileAttributesW(g_el[i].chemin.c_str()) & FILE_ATTRIBUTE_DIRECTORY)), surDossier = ici; *e = Effet(k, *e); int ci = Cible(p); bool arme = ci >= 0 && ci == g_cib && (Arme() || g_el[ci].poch); wstring cle = ci >= 0 ? g_el[ci].chemin : L""; Viser(-1);
+        POINT p{ pt.x, pt.y }, q = p; ScreenToClient(g_bureau, &q); int i = Sous(q); int ci = Cible(p); bool surDossier = ci >= 0 && Recoit(g_el[ci]), arme = ci >= 0 && !surDossier && (g_el[ci].poch || (ci == g_cib && Arme())); if (surDossier) i = ci; *e = Effet(k, *e); wstring cle = ci >= 0 ? g_el[ci].chemin : L""; Viser(-1); Montrer_({});
+        if (g_tire && surDossier && Corbeille(g_el[i]) && g_sortie.cle.empty()) { vector<wstring> po; for (auto& x : g_el) if (x.sel && x.poch) po.push_back(x.chemin); if (!po.empty()) { Plus_tard(30, [po, p] { DemanderJeter(po, p); }); if (!Choix()) { *e = DROPEFFECT_NONE; return S_OK; } } }
         if (g_tire && !surDossier) {
             *e = DROPEFFECT_NONE; if (arme) { vector<wstring> v; if (!g_sortie.cle.empty()) v = { g_sortie.membre }; else for (auto& x : g_el) if (x.sel && x.chemin[0] != L':') v.push_back(x.chemin); PochetteReunir(L'b', cle, v); for (auto& x : g_el) x.sel = false; PochettesChange(); return S_OK; }
-            if (g_sortie.cle.empty()) { Deplacer(p); return S_OK; } if (i >= 0 && g_el[i].chemin == g_sortie.cle) return S_OK; int ec, c, l; if (CaseEcran(p, ec, c, l)) { PochetteSortir(g_sortie.cle, g_sortie.membre); g_vers[g_sortie.membre] = { ec, { c, l } }; PochettesChange(); } return S_OK;
+            if (g_sortie.cle.empty()) { if (!Reposer(p)) Deplacer(p); return S_OK; } if (i >= 0 && g_el[i].chemin == g_sortie.cle) return S_OK; int ec, c, l; if (CaseEcran(p, ec, c, l)) { PochetteSortir(g_sortie.cle, g_sortie.membre); g_vers[g_sortie.membre] = { ec, { c, l } }; PochettesChange(); } return S_OK;
         }
         FORMATETC f{ CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL }; STGMEDIUM s{}; if (FAILED(d->GetData(&f, &s))) { *e = DROPEFFECT_NONE; return S_OK; } wstring l; wchar_t b[MAX_PATH * 4]; HDROP h = (HDROP)s.hGlobal; UINT n = DragQueryFileW(h, ~0u, nullptr, 0); for (UINT j = 0; j < n; j++) if (DragQueryFileW(h, j, b, MAX_PATH * 4)) { wstring f1 = b; bool chez = false; if (arme && !surDossier) { for (auto& d1 : Dossiers()) if (!_wcsicmp(DossierDe(f1).c_str(), d1.c_str())) chez = true; if (chez) PochetteReunir(L'b', cle, { f1 }); else g_attend.push_back({ NomDe(f1), cle, GetTickCount64() + 600000 }); } if (!chez) l += f1 + L"\n"; } ReleaseStgMedium(&s); if (arme) PochettesChange(); if (l.empty()) { *e = DROPEFFECT_NONE; return S_OK; }
         wstring t = Donnees() + Format(L"\\liste-%llu.txt", GetTickCount64()); EcrireFichier(t, Utf8(l)); wstring dest = surDossier ? g_el[i].chemin : Dossiers()[0]; if (surDossier && g_el[i].chemin[0] == L':') Outil(L"--jeter \"" + t + L"\""); else Outil(wstring(L"--deposer ") + (*e == DROPEFFECT_COPY ? L"copier" : L"deplacer") + L" \"" + t + L"\" \"" + dest + L"\""); *e = DROPEFFECT_NONE; return S_OK;
@@ -165,12 +197,12 @@ struct Source : IDropSource {
     HRESULT __stdcall QueryContinueDrag(BOOL ech, DWORD k) override { FantomeSuivre(); if (ech) return DRAGDROP_S_CANCEL; return (k & (MK_LBUTTON | MK_RBUTTON)) ? S_OK : DRAGDROP_S_DROP; }
     HRESULT __stdcall GiveFeedback(DWORD) override { FantomeSuivre(); SetCursor(LoadCursorW(nullptr, IDC_ARROW)); return S_OK; }
 };
-static void Promener(const vector<wstring>& fichiers, const vector<wstring>& sources) {
+static void Promener(const vector<wstring>& fichiers, const vector<wstring>& sources, const vector<POINT>& places = {}) {
     static Source so; vector<PIDLIST_ABSOLUTE> v; for (auto& f : fichiers) if (auto p = ILCreateFromPathW(f.c_str())) v.push_back(p); ComPtr<IDataObject> d;
-    if (v.empty()) d.Attach(new Vide); else SHCreateDataObject(nullptr, (UINT)v.size(), (PCUITEMID_CHILD_ARRAY)v.data(), nullptr, IID_PPV_ARGS(&d)); for (auto p : v) ILFree(p); if (!d) return;
-    DWORD e = 0; g_tire = d.Get(); FantomeMontrer(sources, (int)sources.size()); DoDragDrop(d.Get(), &so, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK, &e); FantomeCacher(); g_tire = nullptr; Viser(-1);
+    if (v.empty()) d.Attach(new Vide); else DonneesDe(v, &d); for (auto p : v) ILFree(p); if (!d) return;
+    DWORD e = 0; g_tire = d.Get(); FantomeMontrer(sources, (int)sources.size(), places); DoDragDrop(d.Get(), &so, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK, &e); FantomeCacher(); g_tire = nullptr; Viser(-1); Montrer_({});
 }
-static void Tirer() { vector<wstring> f, s; for (auto& e : g_el) if (e.sel) { if (!e.poch && e.chemin[0] != L':') f.push_back(e.chemin); s.push_back(e.poch ? e.chemin : e.source); } if (!s.empty()) Promener(f, s); }
+static void Tirer() { vector<wstring> f, s; vector<POINT> pl; if (g_tenue < 0 || g_tenue >= (int)g_el.size()) return; std::vector<const Elem*> o{ &g_el[g_tenue] }; for (auto& e : g_el) if (e.sel && &e != o[0]) o.push_back(&e); for (auto q : o) { auto& e = *q; if (!e.sel) continue; Rf t = Tuile(e); if (!e.poch) t = Boite(CL / 2 - 23, 11, 46, 46); RECT c = Case(e); float k = g_mon[std::min((size_t)e.ecran, g_mon.size() - 1)].ech; pl.push_back({ c.left + (int)((t.left + t.right) / 2 * k) - g_a.x, c.top + (int)((t.top + t.bottom) / 2 * k) - g_a.y }); if (!e.poch && e.chemin[0] != L':') f.push_back(e.chemin); s.push_back(e.poch ? e.chemin : e.source); } if (!s.empty()) Promener(f, s, pl); g_tenue = -1; }
 void BureauTirerMembre(const wstring& k, const wstring& m) { for (auto& e : g_el) e.sel = false; g_sortie = { k, m }; Promener({ m }, { m }); g_sortie = {}; }
 
 // ── Renommer ──
@@ -200,6 +232,11 @@ static void RangerGenres() {
 }
 static void AnnulerGenres() { MoveFileExW(Avant(L"pochettes.txt").c_str(), (Donnees() + L"\\pochettes.txt").c_str(), MOVEFILE_REPLACE_EXISTING); MoveFileExW(Avant(L"bureau.txt").c_str(), (Donnees() + L"\\bureau.txt").c_str(), MOVEFILE_REPLACE_EXISTING); PochettesLire(); PochettesChange(); }
 
+static void MenuIcone(int i, POINT p) {
+    vector<wstring> v; for (auto& e : g_el) if (e.sel && !e.poch) v.push_back(e.chemin); wstring c = g_el[i].chemin; if (R.options || c[0] == L':') { MenuComplet(v, p); return; } bool un = v.size() == 1; vector<Entree> e{ { "sortie", L"Ouvrir", [v] { for (auto& x : v) Ouvrir(x); } } };
+    if (un) { e.push_back({ "cadenas", L"Ouvrir en administrateur", [c] { Outil(L"--admin \"" + c + L"\""); } }); e.push_back({ "dossier", L"Emplacement du fichier", [c] { Outil(L"--emplacement \"" + c + L"\""); } }); } e.push_back({ nullptr, L"", {} }); e.push_back({ "copier", L"Copier", [] { Outil(L"--copier " + Liste()); } });
+    if (un) e.push_back({ "crayon", L"Renommer", [] { Renomme(); } }); else e.push_back({ "grille", L"Regrouper", [] { Regrouper(); } }); e.push_back({ "reglages", L"Toutes les options", [v, p] { MenuComplet(v, p); } }); if (un) e.push_back({ "info", L"Propriétés", [c] { Outil(L"--proprietes \"" + c + L"\""); } }); e.push_back({ nullptr, L"", {} }); e.push_back({ "corbeille", L"Supprimer", [] { Outil(L"--jeter " + Liste()); }, true }); MenuPetit(p.x, p.y, e);
+}
 static void MenuFond(POINT p) {
     vector<Entree> v{ { "dossier", L"Nouveau dossier", [p] { wstring d = Dossiers()[0], n = d + L"\\Nouveau dossier"; for (int i = 2; !CreateDirectoryW(n.c_str(), nullptr) && i < 99; i++) n = d + Format(L"\\Nouveau dossier %d", i); BureauRelire(); for (auto& e : g_el) e.sel = e.chemin == n; Deplacer(p); Renomme(); } }, { "coller", L"Coller", [] { Outil(L"--coller"); } }, { nullptr, L"", {} },
         { "grille", L"Ranger par genre", [] { DemanderGenres(); } } }; if (Existe(Avant(L"pochettes.txt"))) v.push_back({ "retour", L"Annuler le rangement", [] { AnnulerGenres(); } });
@@ -214,7 +251,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_PAINT: { PAINTSTRUCT s; HDC dc = BeginPaint(h, &s); Dessiner(dc, s.rcPaint); EndPaint(h, &s); return 0; }
     case WM_WINDOWPOSCHANGING: ((WINDOWPOS*)l)->hwndInsertAfter = HWND_BOTTOM; return 0;
     case WM_MOUSEACTIVATE: return MA_ACTIVATE;
-    case WM_LBUTTONDOWN: { FermerPanneaux(); SetFocus(h); int i = Sous(p); bool ctrl = (w & MK_CONTROL) != 0; if (i < 0) { if (!ctrl) Deselect(); g_rect = true; g_a = g_b = p; } else { if (ctrl) g_el[i].sel = !g_el[i].sel; else if (!g_el[i].sel) { Deselect(); g_el[i].sel = true; } g_presse = true; g_a = p; Redes(i); } SetCapture(h); return 0; }
+    case WM_LBUTTONDOWN: { FermerPanneaux(); SetFocus(h); int i = Sous(p); bool ctrl = (w & MK_CONTROL) != 0; if (i < 0) { if (!ctrl) Deselect(); g_rect = true; g_a = g_b = p; } else { if (ctrl) g_el[i].sel = !g_el[i].sel; else if (!g_el[i].sel) { Deselect(); g_el[i].sel = true; } g_presse = true; g_a = p; g_tenue = i; Redes(i); } SetCapture(h); return 0; }
     case WM_MOUSEMOVE: {
         if (g_rect) { RECT av{ std::min(g_a.x, g_b.x) - 2, std::min(g_a.y, g_b.y) - 2, std::max(g_a.x, g_b.x) + 2, std::max(g_a.y, g_b.y) + 2 }; g_b = p; RECT ap{ std::min(g_a.x, g_b.x) - 2, std::min(g_a.y, g_b.y) - 2, std::max(g_a.x, g_b.x) + 2, std::max(g_a.y, g_b.y) + 2 }, u; for (int i = 0; i < (int)g_el.size(); i++) { RECT c = Case(g_el[i]), x; InflateRect(&c, -8, -8); bool s = IntersectRect(&x, &c, &ap) != 0; if (s != g_el[i].sel) { g_el[i].sel = s; Redes(i); } } UnionRect(&u, &av, &ap); InvalidateRect(h, &u, FALSE); return 0; }
         if (g_presse && (abs(p.x - g_a.x) > 6 || abs(p.y - g_a.y) > 6)) { g_presse = false; ReleaseCapture(); Tirer(); return 0; }
@@ -222,9 +259,9 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_MOUSELEAVE: Redes(g_vise); g_vise = -1; return 0;
     case WM_LBUTTONUP: if (GetCapture() == h) ReleaseCapture(); if (g_rect) { g_rect = false; InvalidateRect(h, nullptr, FALSE); } if (g_presse) { g_presse = false; int i = Sous(p); if (i >= 0 && g_el[i].poch && !(w & MK_CONTROL)) { int di = Dedans(g_el[i], p); g_el[i].sel = false; Redes(i); if (di >= 0 && (di < 8 || g_el[i].dedans.size() == 9)) Ouvrir(g_el[i].dedans[di]); else PochetteOuvrir(g_el[i].chemin, TuileEcran(g_el[i]), false); } } return 0;
     case WM_LBUTTONDBLCLK: { int i = Sous(p); if (i >= 0 && !g_el[i].poch) Ouvrir(g_el[i].chemin); return 0; }
-    case WM_RBUTTONUP: { FermerPanneaux(); int i = Sous(p); POINT e = p; ClientToScreen(h, &e); if (i < 0) { Deselect(); MenuFond(e); } else { if (!g_el[i].sel) { Deselect(); g_el[i].sel = true; Redes(i); } if (g_el[i].poch) { wstring k = g_el[i].chemin; PochetteMenu(k, e.x, e.y, TuileEcran(g_el[i]), false); } else Outil(L"--menu " + Liste() + Format(L" %d %d", e.x, e.y)); } return 0; }
+    case WM_RBUTTONUP: { FermerPanneaux(); int i = Sous(p); POINT e = p; ClientToScreen(h, &e); if (i < 0) { Deselect(); MenuFond(e); } else { if (!g_el[i].sel) { Deselect(); g_el[i].sel = true; Redes(i); } if (g_el[i].poch) { wstring k = g_el[i].chemin; PochetteMenu(k, e.x, e.y, TuileEcran(g_el[i]), false); } else MenuIcone(i, e); } return 0; }
     case WM_KEYDOWN:
-        if (w == VK_RETURN) { for (auto& e : g_el) if (e.sel) { if (e.poch) { PochetteOuvrir(e.chemin, TuileEcran(e), false); break; } Ouvrir(e.chemin); } } else if (w == VK_F2) Renomme(); else if (w == VK_F5) { BureauRelire(); } else if (w == 'G' && GetKeyState(VK_CONTROL) < 0) Regrouper(); else if (w == VK_DELETE && Choix()) Outil(L"--jeter " + Liste()); else if (w == 'A' && GetKeyState(VK_CONTROL) < 0) { for (auto& e : g_el) e.sel = true; InvalidateRect(h, nullptr, FALSE); } else if (w == 'V' && GetKeyState(VK_CONTROL) < 0) Outil(L"--coller"); else if (w == 'C' && GetKeyState(VK_CONTROL) < 0 && Choix()) Outil(L"--copier " + Liste()); return 0;
+        if (w == VK_RETURN) { for (auto& e : g_el) if (e.sel) { if (e.poch) { PochetteOuvrir(e.chemin, TuileEcran(e), false); break; } Ouvrir(e.chemin); } } else if (w == VK_F2) Renomme(); else if (w == VK_F5) { BureauRelire(); } else if (w == 'G' && GetKeyState(VK_CONTROL) < 0) Regrouper(); else if (w == VK_DELETE) { if (Choix()) Outil(L"--jeter " + Liste()); vector<wstring> po; for (auto& e : g_el) if (e.sel && e.poch) { po.push_back(e.chemin); g_vise = -1; } if (!po.empty()) { POINT q; for (auto& e : g_el) if (e.chemin == po[0]) { RECT r = TuileEcran(e); q = { r.right, r.bottom }; } DemanderJeter(po, q); } } else if (w == 'A' && GetKeyState(VK_CONTROL) < 0) { for (auto& e : g_el) e.sel = true; InvalidateRect(h, nullptr, FALSE); } else if (w == 'V' && GetKeyState(VK_CONTROL) < 0) Outil(L"--coller"); else if (w == 'C' && GetKeyState(VK_CONTROL) < 0 && Choix()) Outil(L"--copier " + Liste()); return 0;
     case WM_SYSCOMMAND: if ((w & 0xFFF0) == SC_CLOSE) { POINT c; GetCursorPos(&c); MenuAlim(c.x, c.y); return 0; } break;
     case WM_CLOSE: return 0;
     case WM_TIMER: if (w == 3) Avancer(); return 0;
@@ -243,7 +280,7 @@ void BureauDebut() {
     g_bureau = CreateWindowExW(WS_EX_TOOLWINDOW | (g_essai ? WS_EX_NOACTIVATE : 0), c.lpszClassName, g_essai ? L"essai" : L"Nacre", WS_POPUP | WS_CLIPCHILDREN, 0, 0, 1, 1, nullptr, nullptr, c.hInstance, nullptr);
     if (!g_essai) CoquilleDebut();
     RegisterDragDrop(g_bureau, &g_depot); BureauRefaire();
-    for (auto& d : Dossiers()) std::thread([d] { HANDLE h = FindFirstChangeNotificationW(d.c_str(), FALSE, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_ATTRIBUTES); if (h == INVALID_HANDLE_VALUE) return; while (WaitForSingleObject(h, INFINITE) == WAIT_OBJECT_0) { Sleep(150); FindNextChangeNotification(h); DansInterface([] { BureauRelire(); }); } }).detach();
+    for (auto& d : Dossiers()) std::thread([d] { HANDLE h = FindFirstChangeNotificationW(d.c_str(), FALSE, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_ATTRIBUTES); if (h == INVALID_HANDLE_VALUE) return; while (WaitForSingleObject(h, INFINITE) == WAIT_OBJECT_0) { Sleep(150); FindNextChangeNotification(h); DansInterface([] { PochettesChange(); }); } }).detach();
 }
 void BureauMontrer() {
     vector<HWND> v; for (auto& f : g_fen) if (!f.mini) v.push_back(f.h);
@@ -252,4 +289,8 @@ void BureauMontrer() {
 bool PhotoBureau(const wstring& c, int cib) {      // l'écran d'essai, dessiné à part
     if (!g_bureau) return false; int w = g_mon[0].r.right - g_mon[0].r.left, h = g_mon[0].r.bottom - g_mon[0].r.top; if (cib >= 0 && cib < (int)g_el.size()) { g_cib = cib; g_cibT = 1; } HDC d = CreateCompatibleDC(nullptr); BITMAPINFO bi{}; bi.bmiHeader = { sizeof(BITMAPINFOHEADER), w, -h, 1, 32 }; void* px; HBITMAP b = CreateDIBSection(d, &bi, DIB_RGB_COLORS, &px, nullptr, 0); HGDIOBJ o = SelectObject(d, b);
     RECT z{ g_mon[0].r.left - g_tout.left, g_mon[0].r.top - g_tout.top, 0, 0 }; z.right = z.left + w; z.bottom = z.top + h; SetViewportOrgEx(d, -z.left, -z.top, nullptr); Dessiner(d, z); GdiFlush(); auto p = (uint32_t*)px; for (int i = 0; i < w * h; i++) p[i] |= 0xFF000000; bool ok = EcrirePng(c, px, w, h, w * 4); SelectObject(d, o); DeleteObject(b); DeleteDC(d); g_cib = -1; g_cibT = 0; return ok;
+}
+void PhotosPoses(const wstring& d) {               // un groupe tenu, sa place prévue, et la corbeille visée
+    int n = 0; for (int i = 1; i < (int)g_el.size() && n < 5; i++) if (i % 3) { g_el[i].sel = true; if (g_tenue < 0) g_tenue = i; n++; } if (g_tenue < 0) return; RECT c = Case(g_el[g_tenue]); g_a = { (c.left + c.right) / 2, (c.top + c.bottom) / 2 }; POINT p{ g_a.x + (int)(5.3f * CL), g_a.y + (int)(2.2f * CH) }; ClientToScreen(g_bureau, &p);
+    g_poses = Disposer(p); PhotoBureau(d + L"\\poses.png", 0); g_poses.clear(); Reposer(p); PhotoBureau(d + L"\\poses-apres.png", -1);
 }

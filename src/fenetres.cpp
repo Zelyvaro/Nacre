@@ -150,13 +150,14 @@ bool PleinEcran(HMONITOR m) {
 // Marge invisible des fenêtres Windows, à compenser pour qu'elles touchent vraiment les bords.
 static void Poser(HWND h, RECT z) {
     if (IsZoomed(h) || IsIconic(h)) ShowWindow(h, SW_RESTORE);
-    RECT w, v; GetWindowRect(h, &w);
+    RECT w, v; GetWindowRect(h, &w); if (!(GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME)) { SetWindowPos(h, nullptr, (z.left + z.right - w.right + w.left) / 2, (z.top + z.bottom - w.bottom + w.top) / 2, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS); return; }   // taille fixe : au milieu
     if (SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &v, sizeof v))) {
         z.left -= v.left - w.left; z.top -= v.top - w.top; z.right += w.right - v.right; z.bottom += w.bottom - v.bottom;
     }
     SetWindowPos(h, nullptr, z.left, z.top, z.right - z.left, z.bottom - z.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
 }
 static std::unordered_map<HWND, std::pair<int, RECT>> g_range;   // zone actuelle et place d'avant
+static std::unordered_map<HWND, RECT> g_poses;           // où la fenêtre a été posée : si elle a changé de taille depuis, on la laisse
 void Ranger(HWND h, int z) {
     if (!FenetreValable(h)) return;
     if (z == 7) { ShowWindowAsync(h, SW_MINIMIZE); return; }
@@ -173,7 +174,18 @@ void Ranger(HWND h, int z) {
     RECT t = m.rcWork; int mx = (t.left + t.right) / 2, my = (t.top + t.bottom) / 2;
     if (z == 1 || z == 3 || z == 5) t.right = mx; else t.left = mx;
     if (z == 3 || z == 4) t.bottom = my; else if (z == 5 || z == 6) t.top = my;
-    Poser(h, t); g_range[h] = { z, av };
+    Poser(h, t); g_range[h] = { z, av }; g_poses[h] = t;
+}
+static void Rentrer(HWND h, RECT z);
+void PoserEn(HWND h, RECT z, RECT av) { for (auto i = g_range.begin(); i != g_range.end();) if (!IsWindow(i->first)) { g_poses.erase(i->first); i = g_range.erase(i); } else ++i; auto i = g_range.find(h); if (i != g_range.end()) av = i->second.second; Poser(h, z); g_range[h] = { 9, av }; g_poses[h] = z; Plus_tard(220, [h, z] { Rentrer(h, z); });
+}
+static void Rentrer(HWND h, RECT z) {              // plus large que sa place : elle reste entière à l'écran
+    auto i = g_poses.find(h); if (i == g_poses.end() || !EqualRect(&i->second, &z) || (GetAsyncKeyState(VK_LBUTTON) < 0)) return; RECT r, t = MoniteurDe({ (z.left + z.right) / 2, (z.top + z.bottom) / 2 }).travail; if (IsHungAppWindow(h) || !GetWindowRect(h, &r)) return; int dx = r.right > t.right + 20 ? (int)std::max(t.left - 8 - r.left, t.right + 8 - r.right) : 0, dy = r.bottom > t.bottom + 20 ? (int)std::max(t.top - r.top, t.bottom + 8 - r.bottom) : 0;
+    if (dx < 0 || dy < 0) SetWindowPos(h, nullptr, r.left + std::min(dx, 0), r.top + std::min(dy, 0), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+}
+void RendreTaille(HWND h) {
+    auto i = g_range.find(h); if (i == g_range.end()) return; RECT a = i->second.second, r, z = g_poses.count(h) ? g_poses[h] : RECT{}; g_range.erase(i); g_poses.erase(h); if (IsZoomed(h) || !GetWindowRect(h, &r)) return; int w = a.right - a.left, l = r.right - r.left; if (z.right && abs((z.right - z.left) - l) > 40) return;
+    POINT c; GetCursorPos(&c); int x = l > 0 ? c.x - (int)((double)(c.x - r.left) * w / l) : r.left; SetWindowPos(h, nullptr, x, r.top, w, a.bottom - a.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
 }
 void RangerTouche(UINT vk, bool maj) {
     HWND h = GetForegroundWindow(); if (!h) return; h = GetAncestor(h, GA_ROOT);

@@ -128,18 +128,27 @@ void PeindrePochette(Toile& g, Rf r, const vector<wstring>& src, int te, bool su
 
 // ── Ce qu'on tient sous la souris ──
 struct Fantome : Surface {
-    vector<wstring> src; int n = 1; const wchar_t* Nom() override { return L"Fantôme Nacre"; }
-    void Peindre(Toile& g) override {
-        int k = std::min((int)src.size(), 3); for (int i = k - 1; i >= 0; i--) { Rf r = Boite(20 + i * 6.f, 26 - i * 6.f, 48, 48); float a = i ? .55f - i * .12f : .95f; auto p = PochetteDe(src[i]); if (!i) g.Ombre({ r.left + 4, r.top + 6, r.right - 4, r.bottom - 2 }, 14, 9, .28f); if (p) { g.Plein(r, 14, Fondu(T.fond, .8f)); PeindrePochette(g, r, PochetteSources(*p), p->teinte, false, a); } else if (!g.App(src[i], r, a)) g.Icone("appli", 44, 50, 34, C(0xFFFFFF, a)); }
-        if (n > 1) { wstring s = Format(L"%d", n); float w = std::max(22.f, g.Largeur(s, 12, 700) + 14); Rf b = Boite(66 - w / 2 + 6, 62, w, 22); g.Nacre(b, 11); g.Texte(s, b, 12, 700, T.surAccent, Centre); }
+    vector<wstring> src; vector<POINT> pl; int n = 1, ox = 0, oy = 0; bool serre = false; const wchar_t* Nom() override { return L"Fantôme Nacre"; }
+    void Une(Toile& g, int i, Rf r, float a) { float w = r.right - r.left; if (auto p = PochetteDe(src[i])) { g.Plein(r, w * .29f, Fondu(T.fond, .8f * a)); PeindrePochette(g, r, PochetteSources(*p), p->teinte, false, a); } else if (!g.App(src[i], r, a)) g.Icone("appli", (r.left + r.right) / 2, (r.top + r.bottom) / 2, w * .7f, C(0xFFFFFF, a)); }
+    void Peindre(Toile& g) override {      // serrées en pile sous la souris, ou étalées comme sur le bureau
+        float t = pl.empty() ? 1.f : Anim(-1, serre || pl.size() < 2 ? 1.f : 0.f, 20), cx = ox / ech, cy = oy / ech;
+        for (int i = (int)src.size() - 1; i >= 0; i--) {
+            int k = std::min(i, 2); float px = cx + 4 + k * 6, py = cy + 4 - k * 6, pa = i > 2 ? 0 : i ? .55f - i * .12f : .95f, d = 24, x = px, y = py, a = pa;
+            if (!pl.empty()) { bool gr = false; if (auto p = PochetteDe(src[i])) gr = p->grande; float ex = cx + pl[i].x / ech, ey = cy + pl[i].y / ech, ed = gr ? 79.f : EstPochette(src[i]) ? 28.f : 23.f; x = ex + (px - ex) * t; y = ey + (py - ey) * t; d = ed + (24 - ed) * t; a = .9f + (pa - .9f) * t; } if (a < .02f) continue;
+            Rf r{ x - d, y - d, x + d, y + d }; if (!i) g.Ombre({ r.left + 4, r.top + 6, r.right - 4, r.bottom - 2 }, 14, 9, .28f); Une(g, i, r, a);
+        }
+        if (n > 1) { wstring s = Format(L"%d", n); float w = std::max(22.f, g.Largeur(s, 12, 700) + 14); Rf b = Boite(cx + 32 - w / 2, cy + 16, w, 22); g.Nacre(b, 11); g.Texte(s, b, 12, 700, T.surAccent, Centre); }
     }
 };
 static Fantome* g_fantome = nullptr;
-void FantomeMontrer(const vector<wstring>& s, int n) {
+void FantomeMontrer(const vector<wstring>& s, int n, const vector<POINT>& pl) {
     if (!g_fantome) { g_fantome = new Fantome; g_fantome->Creer(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT); }
-    auto f = g_fantome; POINT p; GetCursorPos(&p); f->src = s; f->n = n; f->ech = MoniteurDe(p).ech; int t = (int)(100 * f->ech); f->Placer(p.x - (int)(40 * f->ech), p.y - (int)(46 * f->ech), t, t); f->Montrer(false); f->phase = 0; f->alpha = 1; f->decal = 0; f->Rendre();
+    auto f = g_fantome; POINT p; GetCursorPos(&p); f->src = s; f->n = n; f->pl = pl.size() == s.size() ? pl : vector<POINT>{}; f->serre = false; f->ech = MoniteurDe(p).ech; int b = (int)(56 * f->ech), g = (int)(90 * f->ech); RECT z{ -b, -b, b, b };
+    if (f->pl.size() > 1) for (auto& q : f->pl) { z.left = std::min(z.left, q.x - g); z.top = std::min(z.top, q.y - g); z.right = std::max(z.right, q.x + g); z.bottom = std::max(z.bottom, q.y + g); } if (z.right - z.left > 4000 || z.bottom - z.top > 2400) { f->pl.clear(); z = { -b, -b, b, b }; }
+    f->ox = -z.left; f->oy = -z.top; f->anims.clear(); f->Placer(p.x - f->ox, p.y - f->oy, z.right - z.left, z.bottom - z.top); f->Montrer(false); f->phase = 0; f->alpha = 1; f->decal = 0; f->Rendre();
 }
-void FantomeSuivre() { if (!g_fantome || !g_fantome->visible) return; POINT p; GetCursorPos(&p); g_fantome->Bouger(p.x - (int)(40 * g_fantome->ech), p.y - (int)(46 * g_fantome->ech)); }
+void FantomeSerrer(bool o) { if (g_fantome && g_fantome->visible && g_fantome->serre != o && g_fantome->pl.size() > 1) { g_fantome->serre = o; g_fantome->Redessiner(); } }
+void FantomeSuivre() { if (!g_fantome || !g_fantome->visible) return; POINT p; GetCursorPos(&p); if (p.x - g_fantome->ox != g_fantome->X || p.y - g_fantome->oy != g_fantome->Y) g_fantome->Bouger(p.x - g_fantome->ox, p.y - g_fantome->oy); }
 void FantomeCacher() { if (g_fantome) g_fantome->Cacher(false); }
 
 // ── Panneau ──
@@ -165,7 +174,7 @@ struct PochetteV : Volet {
     bool Partir() override { Valider(); if (replie) return false; replie = true; ferme = Maintenant(); int j = ++jeton; Redessiner(); Plus_tard(170, [this, j] { if (jeton == j && replie) Cacher(false); }); return true; }
     void Perdu() override { Plus_tard(50, [this] { Verifier(); }); }
     void Verifier() {
-        if (!visible || replie || active) return; if (MenuPetitSurface()->visible) { Plus_tard(150, [this] { Verifier(); }); return; } Cacher();
+        if (!visible || replie || active) return; if (MenuPetitSurface()->visible || MenuDehors()) { Plus_tard(150, [this] { Verifier(); }); return; } Cacher();
         DWORD p = 0; GetWindowThreadProcessId(GetForegroundWindow(), &p); if (MenuSurface() && MenuSurface()->visible && !MenuSurface()->active && p != GetCurrentProcessId()) MenuSurface()->Cacher();
     }
     void Valider() { if (!edite) return; edite = false; auto p = PochetteDe(cle); wstring n = ti.t; for (auto& c : n) if (c < 32) c = L' '; while (!n.empty() && n.back() == L' ') n.pop_back(); while (!n.empty() && n[0] == L' ') n.erase(0, 1); if (n.size() > 60) n.resize(60); if (p && !n.empty() && n != p->nom) { p->nom = n; PochettesEcrire(); PochettesChange(); } Redessiner(); }
@@ -175,10 +184,13 @@ struct PochetteV : Volet {
     }
     void Couleur(int t) { palette = false; if (auto p = PochetteDe(cle)) { p->teinte = teinte = t; PochettesEcrire(); PochettesChange(); } }
     void MenuMembre(const wstring& c) {
-        POINT q; GetCursorPos(&q); vector<Entree> e{ { "lecture", L"Ouvrir", [this, c] { Lancer_(c); } }, { "cadenas", L"Ouvrir en administrateur", [c, l = lieu] { FermerPanneaux(); Outil(l == L'b' ? L"--admin \"" + c + L"\"" : L"--admin \"shell:AppsFolder\\" + c + L"\""); } }, { nullptr, L"", {} } };
+        POINT q; GetCursorPos(&q); wstring vise = lieu == L'b' ? c : CibleApp(c); if (R.options) { MenuComplet({ vise }, q, lieu == L'b' ? L"d:" + cle : wstring(L"m1")); return; }
+        vector<Entree> e{ { "lecture", L"Ouvrir", [this, c] { Lancer_(c); } }, { "cadenas", L"Ouvrir en administrateur", [c, l = lieu] { FermerPanneaux(); Outil(l == L'b' ? L"--admin \"" + c + L"\"" : L"--admin \"shell:AppsFolder\\" + c + L"\""); } }, { nullptr, L"", {} } };
+        e.push_back({ "dossier", L"Emplacement du fichier", [vise] { FermerPanneaux(); Outil(L"--emplacement \"" + vise + L"\""); } }); if (lieu == L'm') e.push_back({ "lien", L"Créer un raccourci sur le bureau", [vise] { Outil(L"--raccourci \"" + vise + L"\""); } });
         e.push_back({ "sortie", L"Sortir du dossier", [this, c] { if (lieu == L'b') BureauVers(c, cle); PochetteSortir(cle, c); PochettesChange(); } });
-        if (lieu == L'b') { e.push_back({ "crayon", L"Renommer", [this, c] { wstring k = cle; Cacher(); BureauRenommerMembre(k, c); } }); e.push_back({ "reglages", L"Toutes les options", [c, q] { wstring f = Donnees() + Format(L"\\liste-%llu.txt", GetTickCount64()); EcrireFichier(f, Utf8(c + L"\n")); Outil(L"--menu \"" + f + L"\"" + Format(L" %d %d", q.x, q.y)); } }); }
+        if (lieu == L'b') { e.push_back({ "crayon", L"Renommer", [this, c] { wstring k = cle; Cacher(); BureauRenommerMembre(k, c); } }); e.push_back({ "reglages", L"Toutes les options", [this, vise, q] { MenuComplet({ vise }, q, L"d:" + cle); } }); }
         else e.push_back({ "epingle", L"Détacher de la barre", [c] { Desepingler(c); PochettesChange(); } });
+        if (lieu == L'b') { wstring b = Bas(c); b = b.size() > 4 ? b.substr(b.size() - 4) : L""; e.push_back({ nullptr, L"", {} }); e.push_back({ "corbeille", b == L".lnk" || b == L".url" ? L"Supprimer le raccourci" : L"Mettre à la corbeille", [c] { BureauJeter({ c }); }, true }); }
         MenuPetit(q.x, q.y, e);
     }
 
@@ -200,7 +212,7 @@ struct PochetteV : Volet {
     void Molette(float d) override { defile = std::clamp(defile - d * 70, 0.f, std::max(0.f, tout - (P.bottom - P.top - TETE - 16))); Redessiner(); }
     void Touche(UINT k) override {
         if (edite) { if (k == VK_RETURN) Valider(); else if (k == VK_ESCAPE) { edite = false; Redessiner(); } else if (ti.Touche(k)) Redessiner(); return; }
-        int n = (int)items.size(); if (k == VK_ESCAPE) Cacher(); else if (k == VK_F2) { edite = true; if (auto p = PochetteDe(cle)) ti.Mettre(p->nom); } else if (k == VK_RETURN) { if (cur >= 0 && cur < n) Lancer_(items[cur]); }
+        int n = (int)items.size(); if (k == VK_ESCAPE) Cacher(); else if (k == VK_F2) { edite = true; if (auto p = PochetteDe(cle)) ti.Mettre(p->nom); } else if (k == VK_RETURN) { if (cur >= 0 && cur < n) Lancer_(items[cur]); } else if (k == VK_DELETE) { int i = cur; for (int j = 0; j < n; j++) if (survol == 1000 + (int)(Empreinte(items[j]) % 100000000)) i = j; if (i >= 0 && i < n && lieu == L'b') BureauJeter({ items[i] }); }
         else if (n) { int d = k == VK_RIGHT ? 1 : k == VK_LEFT ? -1 : k == VK_DOWN ? cols : k == VK_UP ? -cols : 0; if (d) { cur = cur < 0 ? 0 : std::clamp(cur + d, 0, n - 1); float v = P.bottom - P.top - TETE - 16, y = (cur / cols) * CH; defile = std::clamp(defile, y + CH - v, y); defile = std::max(0.f, defile); } } Redessiner();
     }
     void Car(wchar_t c) override { if (edite) { if (ti.Car(c)) Redessiner(); return; } if (c <= 32) return; wstring q = SansAccent(wstring(1, c)); int n = (int)items.size(); for (int j = 1; j <= n; j++) { int i = (std::max(cur, -1) + j) % n; if (SansAccent(NomMembre(lieu, items[i])).rfind(q, 0) == 0) { cur = i; Redessiner(); return; } } }
@@ -249,10 +261,15 @@ void PochetteMenu(const wstring& k, int x, int y, RECT o, bool au) {
     e.push_back({ "trier", L"Trier par nom", agir([k] { if (auto p = PochetteDe(k)) std::stable_sort(p->cles.begin(), p->cles.end(), [l = p->lieu](auto& a, auto& b) { return CompareStringOrdinal(SansAccent(NomMembre(l, a)).c_str(), -1, SansAccent(NomMembre(l, b)).c_str(), -1, TRUE) == CSTR_LESS_THAN; }); }) });
     e.push_back({ nullptr, L"", {} }); e.push_back({ "grille", L"Séparer les icônes", [k] { PochetteSeparer(k); PochettesChange(); } });
     if (li == L'm') e.push_back({ "epingle", L"Détacher de la barre", [k] { Oter(R.epingles, k); if (auto p = PochetteDe(k)) g_poch.erase(g_poch.begin() + (p - g_poch.data())); R.Ecrire(); PochettesEcrire(); PochettesChange(); }, true });
+    if (li == L'b' && !m.empty()) e.push_back({ "corbeille", m.size() > 1 ? Format(L"Jeter les %d icônes", (int)m.size()) : L"Jeter l'icône", [m] { BureauJeter(m); }, true });
     MenuPetit(x, y, e);
 }
 void PochettesChange() { BureauRelire(); BarresRedessiner(); if (MenuSurface()) MenuSurface()->Redessiner(); if (Pv()->visible && !Pv()->replie) Pv()->Relire(); }
 
+void Commande(const wstring& s) {
+    auto c = Couper(s, L'\t'); if (c.size() < 2) return; if (c[0] == L"epingler" && !Epinglee(c[1])) { R.epingles.push_back(c[1]); R.Ecrire(); } else if (c[0] == L"detacher") Desepingler(c[1]);
+    else if (c.size() > 2 && c[0] == L"sortir") { auto p = PochetteDe(c[1]); if (!p) return; if (p->lieu == L'b') BureauVers(c[2], c[1]); PochetteSortir(c[1], c[2]); } else if (c.size() > 2 && c[0] == L"renommer") { if (Pv()->visible) Pv()->Cacher(); BureauRenommerMembre(c[1], c[2]); return; } PochettesChange();
+}
 void PhotosPochettes(const wstring& d) {
     auto v = Pv(); int n = 0; for (auto& p : vector<Pochette>(g_poch)) { auto z = Moniteurs()[0].r; RECT o{ z.left + 300, z.top + 400, z.left + 350, z.top + 450 }; v->Go(p.Cle(), o, false, n == 1); v->palette = n == 2; v->Photo(d + Format(L"\\dossier-%d.png", n)); if (!n) for (float t : { .15f, .4f, .7f }) { v->anims[-10] = t; v->dernier = Maintenant(); v->Rendre(); v->PhotoTelle(d + Format(L"\\dossier-depli-%d.png", (int)(t * 100))); } v->Cacher(false); if (++n == 6) break; }
 }

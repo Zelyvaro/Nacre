@@ -25,6 +25,7 @@ static vector<Ecoute> EcoutesLire() {
 
 struct Ressort { float x = 0, v = 0; bool Vers(float c, float dt) { for (int i = 0; i < 4; i++) { float d = dt / 4; v += ((c - x) * 330 - v * 27) * d; x += v * d; } if (fabsf(c - x) < .15f && fabsf(v) < 2) { x = c; v = 0; return false; } return true; } };
 
+static bool g_effacee = false;
 struct Ile : Surface {
     enum { RIEN, TRAIT, PETITE, GRANDE }; static constexpr float LG = 424, HMAX = 330, HP = 38, M_ = 20;
     Moniteur m; Media md; vector<Ecoute> ec; Ressort rl, rh, rr; float op = 0; int forme = RIEN, jt = 0, js = 0; bool trait = false, dessus = false, jeu = false, grand = false, bat = false, sonne = false; double fini = 0; float niv[4]{ .3f, .5f, .4f, .3f };
@@ -45,7 +46,7 @@ struct Ile : Surface {
     }
     // la seule question : quelle forme prendre maintenant
     void Voir() {
-        if (!R.ile) { Forme_(RIEN); return; } bool plein = !g_essai && PleinEcran(m.h); Traverser(plein);
+        if (!R.ile || g_effacee) { Forme_(RIEN); return; } bool plein = !g_essai && PleinEcran(m.h); Traverser(plein);
         if (plein) { bool ok = R.ileJeu && md.la && md.lecture && !Devant(); trait = false; Forme_(ok || sonne ? PETITE : RIEN); if (visible) SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); return; }
         int cx = (m.r.left + m.r.right) / 2, d = (int)(70 * ech); RECT b{ cx - d, m.r.top, cx + d, m.r.top + (int)(44 * ech) }, r, x; trait = false; if (!g_essai) for (auto& f : g_fen) if (!f.mini && f.mon == m.h && GetWindowRect(f.h, &r) && IntersectRect(&x, &r, &b)) { trait = true; break; }
         if (!Quoi() && !di) Forme_(RIEN); else if (dessus && Quoi()) Forme_(GRANDE); else Forme_(trait && !di && !sonne ? TRAIT : PETITE);
@@ -108,6 +109,7 @@ struct Ile : Surface {
 };
 static Ile* g_ile = nullptr;
 void IleRefaire() { if (g_ile) { g_ile->Place(); g_ile->Voir(); } }
+void IleEffacer(bool o) { if (o == g_effacee) return; g_effacee = o; if (g_ile) g_ile->Voir(); }
 void IleVoir() { if (g_ile) g_ile->Seconde(); }
 void IleDebut() {
     g_ile = new Ile; g_ile->Creer(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE); MinLire(); g_ile->Place(); if (g_essai && Env(L"NACRE_OUVRE") != L"ile") return;

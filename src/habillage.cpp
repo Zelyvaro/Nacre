@@ -90,7 +90,7 @@ void PhotoCurseurs(const wstring& d) { int i = 0; for (auto& c : LesCurseurs(96)
 // ── Ensemble ──
 void HabillageDebut() { if (g_essai) return; RegEcrire(HKEY_CURRENT_USER, CLE_NACRE, L"Habille", 1); if (R.cadres) { Accent(); HabillageSuivre(); } if (R.curseurs) Curseurs(); }
 void HabillageRefaire() { if (g_essai) return; g_tour++; if (R.cadres) { Accent(); HabillageSuivre(); } else { CadresRendre(); AccentRendre(); g_vues.clear(); } if (R.curseurs) Curseurs(); else if (g_curseurs) CurseursRendre(); }
-void HabillageRendre() { if (g_essai || !RegNombre(HKEY_CURRENT_USER, CLE_NACRE, L"Habille")) return; RegEffacer(HKEY_CURRENT_USER, CLE_NACRE, L"Habille"); AccentRendre(); CadresRendre(); CurseursRendre(); }
+void HabillageRendre() { DispositionsArrimage(false); if (g_essai || !RegNombre(HKEY_CURRENT_USER, CLE_NACRE, L"Habille")) return; RegEffacer(HKEY_CURRENT_USER, CLE_NACRE, L"Habille"); AccentRendre(); CadresRendre(); CurseursRendre(); }
 
 // ── Un dossier ouvert par une autre app arrive dans l'explorateur de Windows : on le reprend dans le nôtre ──
 static wstring CheminDe(HWND h, wstring& choisi) {

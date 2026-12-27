@@ -6,6 +6,8 @@
 #include "interface.h"
 #include "pose.h"
 #include <shobjidl.h>
+#include <shlwapi.h>
+#include <shlobj.h>
 #include <appmodel.h>
 
 static const CLSID IMMERSIF = { 0xc2f03a33, 0x21f5, 0x47fa, { 0xb4, 0xbb, 0x15, 0x63, 0x62, 0xa2, 0xf2, 0x39 } };
@@ -42,7 +44,7 @@ static DWORD g_expl = 0; static bool g_bougee = false;
 static void CacherBarre(HWND h) { wchar_t c[40] = L""; GetClassNameW(h, c, 40); if ((!wcscmp(c, L"Shell_TrayWnd") || !wcscmp(c, L"Shell_SecondaryTrayWnd")) && IsWindowVisible(h)) { SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_HIDEWINDOW | SWP_ASYNCWINDOWPOS); g_bougee = true; } }
 static void CALLBACK Montree(HWINEVENTHOOK, DWORD, HWND h, LONG o, LONG, DWORD, DWORD) { if (o == OBJID_WINDOW && h) CacherBarre(h); }
 static void CacherBarres() { EnumWindows([](HWND h, LPARAM) -> BOOL { DWORD p; GetWindowThreadProcessId(h, &p); if (p == g_expl) CacherBarre(h); return TRUE; }, 0); }
-static bool AppOuverte() { bool la = false; EnumWindows([](HWND h, LPARAM l) -> BOOL { wchar_t c[40] = L""; GetClassNameW(h, c, 40); if (!wcscmp(c, L"ApplicationFrameWindow") && IsWindowVisible(h) && GetWindowTextLengthW(h)) { *(bool*)l = true; return FALSE; } return TRUE; }, (LPARAM)&la); return la; }
+static bool AppOuverte() { bool la = false; EnumWindows([](HWND h, LPARAM l) -> BOOL { wchar_t c[40] = L""; GetClassNameW(h, c, 40); if (!IsWindowVisible(h) || !GetWindowTextLengthW(h)) return TRUE; DWORD q = 0; GetWindowThreadProcessId(h, &q); if (!wcscmp(c, L"ApplicationFrameWindow") || Bas(NomDe(CheminDuProcessus(q))) == L"snippingtool.exe") { *(bool*)l = true; return FALSE; } return TRUE; }, (LPARAM)&la); return la; }
 int HoteApplis() {
     HANDLE un = CreateMutexW(nullptr, TRUE, UN); if (GetLastError() == ERROR_ALREADY_EXISTS) return 0; (void)un; HANDLE pret = CreateEventW(nullptr, TRUE, FALSE, PRET); Classes(L"Nacre.Service"); ULONGLONG t0 = GetTickCount64();
     DWORD_PTR r; HWND inter = Poste(L"Nacre.Poste"); if (inter) SendMessageTimeoutW(inter, CEDER, GetCurrentProcessId(), 0, SMTO_ABORTIFHUNG, 4000, &r); for (int i = 0; i < 40 && GetShellWindow(); i++) Sleep(50); if (GetShellWindow()) { Journal(L"coulisse : la fenêtre du bureau reste prise"); return 1; }
@@ -75,21 +77,24 @@ void ApplisFin() {
 // ── Ouverture ──
 bool EstPaquet(const wstring& id) { size_t p = id.find(L'!'); return p != wstring::npos && p > 14 && id[p - 14] == L'_' && id.find_first_of(L"\\/ ") == wstring::npos; }
 // Ce que dit le manifeste : app de bureau ou non, et l'alias que Windows lui réserve
-struct Fiche { bool bureau = false; wstring alias; };
+struct Fiche { bool bureau = false; wstring alias, chemin; };
 static wstring Attr(const wstring& x, const wchar_t* n) { size_t p = x.find(wstring(L" ") + n + L"=\""); if (p == wstring::npos) return L""; p = x.find(L'"', p) + 1; size_t f = x.find(L'"', p); return f == wstring::npos ? L"" : x.substr(p, f - p); }
 static Fiche Manifeste(const wstring& id) {
     Fiche r; size_t e = id.find(L'!'); wstring fam = id.substr(0, e), app = Bas(id.substr(e + 1)); UINT32 n = 0, l = 0; GetPackagesByPackageFamily(fam.c_str(), &n, nullptr, &l, nullptr); if (!n || !l) return r; vector<PWSTR> v(n); vector<wchar_t> b(l); if (GetPackagesByPackageFamily(fam.c_str(), &n, v.data(), &l, b.data())) return r;
     wchar_t ch[1024]; UINT32 t = 1024; if (GetPackagePathByFullName(v[0], &t, ch)) return r; wstring x = Bas(Utf16(LireFichier(wstring(ch) + L"\\AppxManifest.xml"))); for (auto& z : x) if (z == L'\n' || z == L'\r' || z == L'\t') z = L' ';
     for (size_t p = 0; (p = x.find(L"<application ", p)) != wstring::npos;) {
         size_t f = x.find(L'>', p), g = x.find(L"</application>", p); if (f == wstring::npos) break; if (g == wstring::npos) g = f; wstring s = x.substr(p, f - p), d = x.substr(f, g - f); p = f; if (Attr(s, L"id") != app) continue;
-        r.bureau = s.find(L"windows.fulltrustapplication") != wstring::npos || s.find(L"packagedclassicapp") != wstring::npos || s.find(L"win32app") != wstring::npos; wstring exe = Attr(s, L"executable"), autre; int nb = 0;   // à défaut d'alias pour ce programme précis, le seul de l'app (wt.exe pour Terminal)
+        r.bureau = s.find(L"windows.fulltrustapplication") != wstring::npos || s.find(L"packagedclassicapp") != wstring::npos || s.find(L"win32app") != wstring::npos; wstring exe = Attr(s, L"executable"), autre; r.chemin = wstring(ch) + (exe.empty() ? L"" : L"\\" + exe); int nb = 0;   // à défaut d'alias pour ce programme précis, le seul de l'app (wt.exe pour Terminal)
         for (size_t q = 0; (q = d.find(L"\"windows.appexecutionalias\"", q)) != wstring::npos;) { size_t o = d.rfind(L'<', q), c = d.find(L'>', q), h = d.find(L"extension>", c); if (c == wstring::npos) break; wstring ex = Attr(d.substr(o, c - o), L"executable"), al = Attr(d.substr(c, h == wstring::npos ? h : h - c), L"alias"); q = c; if (al.empty()) continue; if (ex.empty() || ex == exe) { r.alias = al; break; } autre = al; nb++; } if (r.alias.empty() && nb == 1) r.alias = autre;
         break;
     } return r;
 }
-static HRESULT Activer(const wstring& id, const wstring& args, DWORD& pid) {
+static HRESULT Activer(const wstring& id, const wstring& args, const wstring& fichier, DWORD& pid) {
     ComPtr<IApplicationActivationManager> m; HRESULT h = CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&m)); if (FAILED(h)) return h;
-    CoAllowSetForegroundWindow(m.Get(), nullptr); pid = 0; h = m->ActivateApplication(id.c_str(), args.empty() ? nullptr : args.c_str(), AO_NOERRORUI, &pid); if (pid) AllowSetForegroundWindow(pid); return h;
+    CoAllowSetForegroundWindow(m.Get(), nullptr); pid = 0;
+    if (fichier.empty()) h = m->ActivateApplication(id.c_str(), args.empty() ? nullptr : args.c_str(), AO_NOERRORUI, &pid);
+    else { ComPtr<IShellItem> i; ComPtr<IShellItemArray> a; if (SUCCEEDED(h = SHCreateItemFromParsingName(fichier.c_str(), nullptr, IID_PPV_ARGS(&i))) && SUCCEEDED(h = SHCreateShellItemArrayFromShellItem(i.Get(), IID_PPV_ARGS(&a)))) h = m->ActivateForFile(id.c_str(), a.Get(), L"open", &pid); }
+    if (pid) AllowSetForegroundWindow(pid); return h;
 }
 static bool ParAlias(const wstring& id, const wstring& alias, const wstring& args) {
     if (alias.empty() || alias.find_first_of(L"\\/") != wstring::npos) return false; wstring f = Env(L"LOCALAPPDATA") + L"\\Microsoft\\WindowsApps\\" + id.substr(0, id.find(L'!')) + L"\\" + alias;
@@ -102,17 +107,30 @@ static bool SansCadre(DWORD pid) {
     struct S { DWORD pid; bool coeur = false, cadre = false; wstring titre; } s{ pid };
     auto voir = [](HWND h, LPARAM l) -> BOOL { auto& s = *(S*)l; wchar_t c[64] = L"", t[200] = L""; GetClassNameW(h, c, 64); DWORD q; GetWindowThreadProcessId(h, &q); if (q == s.pid && !wcscmp(c, L"Windows.UI.Core.CoreWindow")) { s.coeur = true; GetWindowTextW(h, t, 200); s.titre = t; } return TRUE; };
     EnumWindows(voir, (LPARAM)&s); if (!s.coeur) return false;
-    EnumWindows([](HWND h, LPARAM l) -> BOOL { auto& s = *(S*)l; wchar_t c[64] = L"", t[200] = L""; GetClassNameW(h, c, 64); if (wcscmp(c, L"ApplicationFrameWindow") || !IsWindowVisible(h)) return TRUE; GetWindowTextW(h, t, 200); if (t[0] && s.titre == t) s.cadre = true; return TRUE; }, (LPARAM)&s);
+    EnumWindows([](HWND h, LPARAM l) -> BOOL { auto& s = *(S*)l; wchar_t c[64] = L"", t[200] = L""; GetClassNameW(h, c, 64); if (wcscmp(c, L"ApplicationFrameWindow") || !IsWindowVisible(h)) return TRUE; GetWindowTextW(h, t, 200); if (t[0] && wcsstr(t, s.titre.c_str())) s.cadre = true; return TRUE; }, (LPARAM)&s);
     return !s.cadre;
 }
 static bool NeeApres(HANDLE p, const FILETIME& t0) { FILETIME c, x, y, z; return GetProcessTimes(p, &c, &x, &y, &z) && CompareFileTime(&c, &t0) > 0; }
-HRESULT LancerPaquet(const wstring& id, const wstring& args) {
-    Journal(L"ouvrir %s", id.c_str()); Fiche m = Manifeste(id); if (m.bureau && ParAlias(id, m.alias, args)) return S_OK;
-    bool froid = !Poste(L"Nacre.Service"), la = ApplisPretes(25000); if (froid && la) Sleep(1500);      // le temps que l'explorateur sache encadrer une app
-    HRESULT h = E_FAIL; DWORD pid = 0; FILETIME t0; GetSystemTimeAsFileTime(&t0); for (int i = 0; i < 3 && FAILED(h); i++) { if (i) Sleep(700); h = Activer(id, args, pid); Journal(L"app %s : 0x%08x%s", id.c_str(), h, la ? L"" : L" (sans coulisse)"); }
+wstring CheminPaquet(const wstring& id) { return Manifeste(id).chemin; }
+wstring AppDuRaccourci(const wstring& f) {
+    ComPtr<IShellLinkW> l; ComPtr<IPersistFile> p; PIDLIST_ABSOLUTE i = nullptr; PWSTR n = nullptr; wstring r; if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&l))) || FAILED(l.As(&p)) || FAILED(p->Load(f.c_str(), STGM_READ)) || l->GetIDList(&i) != S_OK) return r;
+    if (SUCCEEDED(SHGetNameFromIDList(i, SIGDN_DESKTOPABSOLUTEPARSING, &n))) { wstring s = n, b = Bas(s); size_t k = b.find(L"{4234d49b-0245-4df3-b780-3893943456e1}\\"); if (k == wstring::npos && (k = b.find(L"shell:appsfolder\\")) != wstring::npos) r = s.substr(k + 17); else if (k != wstring::npos) r = s.substr(k + 39); CoTaskMemFree(n); } ILFree(i); return r;
+}
+wstring AppDuFichier(wstring& f) {
+    wstring b = Bas(f); if (b.size() > 4 && b.substr(b.size() - 4) == L".lnk") { ComPtr<IShellLinkW> l; ComPtr<IPersistFile> p; wchar_t z[MAX_PATH] = L"", a[MAX_PATH] = L""; if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&l))) || FAILED(l.As(&p)) || FAILED(p->Load(f.c_str(), STGM_READ)) || l->GetPath(z, MAX_PATH, nullptr, 0) != S_OK || !*z || (SUCCEEDED(l->GetArguments(a, MAX_PATH)) && *a) || !Existe(z)) return L""; f = z; }
+    size_t p = f.rfind(L'.'); if (p == wstring::npos || f.find(L'\\', p) != wstring::npos || (GetFileAttributesW(f.c_str()) & FILE_ATTRIBUTE_DIRECTORY)) return L""; wchar_t id[512] = L""; DWORD n = 512; if (SUCCEEDED(AssocQueryStringW(ASSOCF_NONE, ASSOCSTR_APPID, f.c_str() + p, L"open", id, &n))) return id;
+    n = 512; if (SUCCEEDED(AssocQueryStringW(ASSOCF_NONE, ASSOCSTR_EXECUTABLE, f.c_str() + p, L"open", id, &n)) && Bas(NomDe(id)) == L"openwith.exe") ApplisPretes(12000); return L"";      // la question « ouvrir avec » de Windows a besoin de l'explorateur
+}
+// Sa capture passe par l'explorateur : sans lui, « Nouveau » ne fait rien
+static bool VeutCoulisse(const wstring& id) { return Bas(id).rfind(L"microsoft.screensketch_", 0) == 0; }
+HRESULT LancerPaquet(const wstring& id, const wstring& args, const wstring& fichier) {
+    Journal(L"ouvrir %s%s", id.c_str(), fichier.empty() ? L"" : (L" avec " + NomDe(fichier)).c_str()); Fiche m = Manifeste(id); bool capture = VeutCoulisse(id), froid = !Poste(L"Nacre.Service"); if (capture) { ApplisPretes(12000); if (froid) Sleep(600); }
+    if (m.bureau && ParAlias(id, m.alias, fichier.empty() ? args : L"\"" + fichier + L"\"")) return S_OK;
+    bool la = ApplisPretes(25000); if (froid && la) Sleep(1500);      // le temps que l'explorateur sache encadrer une app
+    HRESULT h = E_FAIL; DWORD pid = 0; FILETIME t0; GetSystemTimeAsFileTime(&t0); for (int i = 0; i < 3 && FAILED(h); i++) { if (i) Sleep(700); h = Activer(id, args, fichier, pid); Journal(L"app %s : 0x%08x%s", id.c_str(), h, la ? L"" : L" (sans coulisse)"); }
     for (int e = 0; e < 2 && la && SUCCEEDED(h) && pid; e++) {      // jamais une app qui tournait déjà
         Sleep(800); bool sans = true; for (int i = 0; i < 8 && (sans = SansCadre(pid)); i++) Sleep(250); if (!sans) break;
         HANDLE p = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid); if (!p) break; bool a = NeeApres(p, t0);
-        if (a) { TerminateProcess(p, 0); WaitForSingleObject(p, 2000); } CloseHandle(p); if (!a) break; Sleep(400); h = Activer(id, args, pid); Journal(L"app %s : sans cadre, relancée, 0x%08x", id.c_str(), h);
+        if (a) { TerminateProcess(p, 0); WaitForSingleObject(p, 2000); } CloseHandle(p); if (!a) break; Sleep(400); h = Activer(id, args, fichier, pid); Journal(L"app %s : sans cadre, relancée, 0x%08x", id.c_str(), h);
     } return h;
 }

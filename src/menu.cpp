@@ -46,7 +46,7 @@ struct Menu : Surface {
     }
     void Perdu() override {                      // un petit menu de Nacre par-dessus ne ferme pas celui-ci
         Plus_tard(40, [this] {
-            if (!visible || active) return;
+            if (!visible || active) return; if (MenuDehors()) { Plus_tard(110, [this] { Perdu(); }); return; }
             DWORD p = 0; GetWindowThreadProcessId(GetForegroundWindow(), &p);
             if (p != GetCurrentProcessId()) Cacher();
         });
@@ -87,11 +87,12 @@ struct Menu : Surface {
             Ouvrir(L"https://www.google.com/search?q=" + Utf16(u)); } });
     }
     void MenuDe(const wstring& id) {
-        POINT p; GetCursorPos(&p); bool la = Epinglee(id);
+        POINT p; GetCursorPos(&p); bool la = Epinglee(id); wstring c = CibleApp(id); if (R.options) { MenuComplet({ c }, p, la ? L"m1" : L"m0"); return; }
         MenuPetit(p.x, p.y, {
             { "lecture", L"Ouvrir", [id] { LancerApp(id); FermerPanneaux(); } },
             { "cadenas", L"Ouvrir en administrateur", [id] { FermerPanneaux(); Outil(L"--admin \"shell:AppsFolder\\" + id + L"\""); } },
-            { "epingle", la ? L"Détacher" : L"Épingler", [id, la, this] { if (la) Desepingler(id); else { R.epingles.push_back(id); R.Ecrire(); } BarresRedessiner(); Redessiner(); } },
+            { "epingle", la ? L"Détacher" : L"Épingler", [id, la, this] { if (la) Desepingler(id); else { R.epingles.push_back(id); R.Ecrire(); } BarresRedessiner(); Redessiner(); } }, { nullptr, L"", {} },
+            { "dossier", L"Emplacement du fichier", [c] { FermerPanneaux(); Outil(L"--emplacement \"" + c + L"\""); } }, { "lien", L"Créer un raccourci sur le bureau", [c] { Outil(L"--raccourci \"" + c + L"\""); } }, { "grille", L"Toutes les options", [c, p, la] { MenuComplet({ c }, p, la ? L"m1" : L"m0"); } },
         });
     }
     void Faire(Fn f) { Cacher(); if (f) f(); }

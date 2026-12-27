@@ -17,6 +17,7 @@ jobs:
       matrix:
         include:
           - { machine: windows-latest, essai: essai-reel }
+          - { machine: windows-latest, essai: essai-souris }
           - { machine: windows-11-arm, essai: essai-store }
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 20

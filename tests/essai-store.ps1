@@ -1,43 +1,5 @@
 ﻿# Apps du Store sous Windows 11, réservé à une machine jetable : la vraie Calculatrice, le vrai Store et le Bloc-notes doivent s'ouvrir sous Nacre.
-if (-not $env:GITHUB_ACTIONS) { throw "À lancer seulement sur la machine de GitHub" }
-$ErrorActionPreference = 'Continue'
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type @'
-using System; using System.Text; using System.Runtime.InteropServices;
-public static class U {
-  [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Ri, B; }
-  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct NID { public int cb; public IntPtr h; public int id, fl, cbm; public IntPtr ic; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string tip; public int st, stm; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string info; public int ver; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string titre; public int ifl; public Guid g; public IntPtr bal; }
-  [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern bool Shell_NotifyIconW(int m, ref NID n);
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);
-  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
-  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
-  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
-  [DllImport("user32.dll")] public static extern uint MapVirtualKeyW(uint c, uint t);
-  [DllImport("user32.dll")] public static extern void keybd_event(byte v, byte s, uint f, UIntPtr e);
-  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-  [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
-  [DllImport("user32.dll")] public static extern IntPtr LoadIconW(IntPtr i, IntPtr n);
-  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
-  [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
-  [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
-  [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr h, StringBuilder b, int n);
-}
-'@
-$dos = Join-Path $PWD 'essai'; New-Item -ItemType Directory -Force $dos | Out-Null
-$exe = Join-Path $PWD 'dist\Nacre-Setup.exe'; $pose = "$env:LOCALAPPDATA\Programs\Nacre\Nacre.exe"; $logon = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Winlogon'
-$rien = [NullString]::Value; $script:rate = 0; $lignes = [Collections.Generic.List[string]]::new()
-function Dire($t) { $lignes.Add($t); Write-Host $t; Add-Content "$dos\resultat.txt" $t -Encoding utf8 }
-function Voir($nom, $ok, $detail = '') { if ($ok) { Dire "OK    $nom $detail" } else { $script:rate++; Dire "RATE  $nom $detail" } }
-function Image($nom) { try { $s = [Windows.Forms.SystemInformation]::VirtualScreen; $b = [Drawing.Bitmap]::new($s.Width, $s.Height); $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($s.X, $s.Y, 0, 0, $b.Size); $b.Save("$dos\$nom.png"); $g.Dispose(); $b.Dispose() } catch { Dire "image $nom : $_" } }
-function Attendre([scriptblock]$c, $s = 10) { $f = (Get-Date).AddSeconds($s); while ((Get-Date) -lt $f) { if (& $c) { return $true }; Start-Sleep -Milliseconds 150 }; return [bool](& $c) }
-# comme un vrai clavier : code matériel, et marque « étendue » pour Windows et les flèches
-function Touche($k, $f) { $e = if ($k -in 0x5B, 0x5C -or ($k -ge 0x21 -and $k -le 0x2E)) { 1 } else { 0 }; [U]::keybd_event($k, [byte][U]::MapVirtualKeyW($k, 0), $f -bor $e, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }
-function Touches([byte[]]$v) { foreach ($k in $v) { Touche $k 0 }; [array]::Reverse($v); foreach ($k in $v) { Touche $k 2 } }
-function Visible($t) { $h = [U]::FindWindowW('Nacre.Surface', $t); $h -ne [IntPtr]::Zero -and [U]::IsWindowVisible($h) }
-function Prive($noms) { [math]::Round((Get-Process $noms -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB, 1) }
-$shell = 'explorer', 'StartMenuExperienceHost', 'SearchHost', 'ShellExperienceHost', 'ShellHost'
+. "$PSScriptRoot\commun.ps1"
 
 
 Add-Type @'
@@ -106,6 +68,27 @@ foreach ($k in 1..4) {
   $t = [Diagnostics.Stopwatch]::StartNew(); Start-Process $pose '--ouvrir', '"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"'
   Voir "ouverture à froid $k" (Attendre { [V]::Fen() -match 'ApplicationFrameWindow\[Calc[^]]*\] visible À' } 20) "$($t.ElapsedMilliseconds) ms"; Start-Sleep 1
 }
+
+# un son, une photo : associés à des apps empaquetées
+[void][U]::PostMessageW([X]::FindWindowExW([IntPtr](-3), [IntPtr]::Zero, 'Nacre.Service', $rien), 0x8002, 0, 0); Get-Process CalculatorApp -ErrorAction SilentlyContinue | Stop-Process -Force; [void](Attendre { -not (Get-Process explorer -ErrorAction SilentlyContinue) } 12); Start-Sleep 2
+$w = "$env:USERPROFILE\Desktop"; Copy-Item "$env:WINDIR\Media\Alarm01.wav" "$w\son.wav"; Start-Process $pose '--ouvrir', "`"$w\son.wav`""
+Voir "un fichier son s'ouvre dans le Lecteur multimédia" (Attendre { [V]::Fen() -match 'ApplicationFrameWindow\[[^]]*Media Player\] visible À' } 25) ([V]::Fen()); Start-Sleep 2; Image 'son'; Get-Process Microsoft.Media.Player -ErrorAction SilentlyContinue | Stop-Process -Force
+$pr = (Get-Item 'Registry::HKEY_CLASSES_ROOT\.jpg\OpenWithProgids' -ErrorAction SilentlyContinue).Property | Where-Object { (Get-ItemProperty "Registry::HKEY_CLASSES_ROOT\$_\Application" -ErrorAction SilentlyContinue).AppUserModelID -like '*Windows.Photos*' } | Select-Object -First 1
+if ($pr) { New-Item 'HKCU:\Software\Classes\.jpg' -Force -Value $pr | Out-Null; Copy-Item (Get-ChildItem "$env:WINDIR\Web\Wallpaper" -Recurse -Filter *.jpg | Select-Object -First 1).FullName "$w\image.jpg"; Start-Process $pose '--ouvrir', "`"$w\image.jpg`""
+  Voir "une image s'ouvre dans Photos" (Attendre { Get-Process Photos -ErrorAction SilentlyContinue | Where-Object MainWindowTitle } 25) "$((Get-Process Photos -ErrorAction SilentlyContinue).MainWindowTitle)"; Start-Sleep 3; Image 'photo'; Get-Process Photos -ErrorAction SilentlyContinue | Stop-Process -Force } else { Dire "Photos : pas d'association sur cette machine" }
+
+# Outil Capture d'écran : « Nouveau » doit ouvrir la découpe
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+function Nouveau {
+  $p = Get-Process SnippingTool -ErrorAction SilentlyContinue | Select-Object -First 1; if (-not $p) { return $false }
+  $f = [Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)); if (-not $f) { return $false }
+  $b = $f.FindFirst('Descendants', [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, 'NewCaptureButton')); if (-not $b) { return $false }
+  $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $true
+}
+function Decoupe { $p = Get-Process SnippingTool -ErrorAction SilentlyContinue | Select-Object -First 1; if (-not $p) { return $false }; $null -ne [Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'Snipping Tool Overlay')) }
+Ouvrir 'Microsoft.ScreenSketch_8wekyb3d8bbwe!App'; Start-Sleep 6; Voir "le bouton Nouveau est là" (Nouveau); $la = Attendre { Decoupe } 5
+if (-not $la) { Touches 0x0D; Start-Sleep 2; $la = Attendre { Decoupe } 5 }; if (-not $la) { [void](Nouveau); $la = Attendre { Decoupe } 6 }      # la première fois, Windows demande son accord
+Voir "Nouveau ouvre la découpe" $la; Image 'decoupe'; Touches 0x1B; Start-Sleep 1; Get-Process SnippingTool -ErrorAction SilentlyContinue | Stop-Process -Force
 
 Copy-Item "$env:LOCALAPPDATA\Nacre\journal.txt" "$dos\journal.txt" -ErrorAction SilentlyContinue
 Dire "$($script:rate) échec(s)"; if ($script:rate) { exit 1 }

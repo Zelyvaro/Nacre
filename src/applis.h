@@ -6,4 +6,7 @@ int HoteApplis();                                        // processus du service
 bool ApplisPretes(int ms);                               // démarre le service au besoin
 void ApplisFin();                                        // avant de rendre la place à Windows
 bool EstPaquet(const wstring& id);                       // « Famille_xxx!App »
-HRESULT LancerPaquet(const wstring& id, const wstring& args);
+wstring CheminPaquet(const wstring& id);                 // son programme, dans WindowsApps
+wstring AppDuRaccourci(const wstring& lnk);              // raccourci vers une app du menu Démarrer : son identifiant
+HRESULT LancerPaquet(const wstring& id, const wstring& args, const wstring& fichier = L"");
+wstring AppDuFichier(wstring& f);                        // identifiant de l'app associée ; un raccourci est remplacé par ce qu'il vise

@@ -36,12 +36,14 @@ void PochetteMenu(const wstring& cle, int x, int y, RECT origine, bool auDessus)
 wstring GenreDe(const wstring& nom, const wstring& chemin);
 
 // Ce qu'on tient sous la souris
-void FantomeMontrer(const vector<wstring>& sources, int n);
+void FantomeMontrer(const vector<wstring>& sources, int n, const vector<POINT>& places = {});   // places : centre de chaque icône par rapport à la souris
+void FantomeSerrer(bool oui);                                 // au-dessus d'un dossier, les icônes se rassemblent
 void FantomeSuivre();
 void FantomeCacher();
 
 // Côté bureau
 void BureauVers(const wstring& chemin, const wstring& comme);  // prendra la place de cet élément
+void BureauJeter(const vector<wstring>& chemins);              // vers la corbeille
 void BureauFormat(const wstring& cle, bool grande);
 void BureauTirerMembre(const wstring& cle, const wstring& membre);
 void BureauRenommerMembre(const wstring& cle, const wstring& membre);

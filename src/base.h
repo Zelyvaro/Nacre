@@ -79,6 +79,8 @@ struct Reglages {
     bool curseurs = true;
     bool fichiers = true;             // dossiers ouverts dans l'explorateur de Nacre
     bool presse = true;               // historique du presse-papiers
+    bool options = true;              // clic droit : tout le menu de Windows tout de suite
+    bool dispo = true;                // plans de fenêtres en haut de l'écran
     bool ile = true;                  // l'île, en haut de l'écran principal
     bool ileJeu = true;               // la garder par-dessus un jeu quand de la musique joue
     std::map<wstring, wstring> fonds; // fond propre à un écran (identité de l'écran, en minuscules)

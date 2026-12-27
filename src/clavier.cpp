@@ -6,7 +6,7 @@
 #include <netioapi.h>
 
 int g_reseau = 1;
-enum { K_FICHIERS = 1, K_EXEC, K_BUREAU, K_CHERCHER, K_VOLET, K_CAL, K_PARAM, K_MENU2, K_REDUIRE, K_CAPTURE, K_IMPR, K_TAB, K_TABAR, K_TABWIN, K_PROJ, K_TACHES, K_HAUT, K_BAS, K_GAUCHE, K_DROITE, K_MGAUCHE, K_MDROITE, K_PRESSE, K_EMOJI, K_CHIFFRE = 100 };
+enum { K_FICHIERS = 1, K_EXEC, K_BUREAU, K_CHERCHER, K_VOLET, K_CAL, K_PARAM, K_MENU2, K_REDUIRE, K_CAPTURE, K_IMPR, K_TAB, K_TABAR, K_TABWIN, K_PROJ, K_TACHES, K_HAUT, K_BAS, K_GAUCHE, K_DROITE, K_MGAUCHE, K_MDROITE, K_DISPO, K_PRESSE, K_EMOJI, K_CHIFFRE = 100 };
 
 static bool g_fleches = false;
 void LibererRaccourcis();
@@ -44,7 +44,7 @@ static const struct { int id; UINT mod, vk; } TOUCHES[] = {
         { K_FICHIERS, MOD_WIN, 'E' }, { K_EXEC, MOD_WIN, 'R' }, { K_BUREAU, MOD_WIN, 'D' }, { K_CHERCHER, MOD_WIN, 'S' }, { K_VOLET, MOD_WIN, 'A' }, { K_CAL, MOD_WIN, 'N' },
         { K_PARAM, MOD_WIN, 'I' }, { K_MENU2, MOD_WIN, 'X' }, { K_REDUIRE, MOD_WIN, 'M' }, { K_CAPTURE, MOD_WIN | MOD_SHIFT, 'S' }, { K_IMPR, 0, VK_SNAPSHOT }, { K_TAB, MOD_ALT, VK_TAB }, { K_TABAR, MOD_ALT | MOD_SHIFT, VK_TAB },
         { K_TABWIN, MOD_WIN, VK_TAB }, { K_PROJ, MOD_WIN, 'P' }, { K_TACHES, MOD_CONTROL | MOD_SHIFT, VK_ESCAPE }, { K_HAUT, MOD_WIN, VK_UP }, { K_BAS, MOD_WIN, VK_DOWN }, { K_GAUCHE, MOD_WIN, VK_LEFT }, { K_DROITE, MOD_WIN, VK_RIGHT },
-        { K_PRESSE, MOD_WIN, 'V' }, { K_EMOJI, MOD_WIN, VK_OEM_PERIOD }, { K_MGAUCHE, MOD_WIN | MOD_SHIFT, VK_LEFT }, { K_MDROITE, MOD_WIN | MOD_SHIFT, VK_RIGHT } };
+        { K_DISPO, MOD_WIN, 'Z' }, { K_PRESSE, MOD_WIN, 'V' }, { K_EMOJI, MOD_WIN, VK_OEM_PERIOD }, { K_MGAUCHE, MOD_WIN | MOD_SHIFT, VK_LEFT }, { K_MDROITE, MOD_WIN | MOD_SHIFT, VK_RIGHT } };
 static bool ToucheWindows(HWND h) { auto f = (BOOL(WINAPI*)(HWND))GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetTaskmanWindow"); return f && f(h); }
 // L'explorateur en coulisse laisse toutes les apps du Store voilées si la touche Windows n'est pas à lui : on la lui cède tant qu'il tourne.
 // Pressée seule, elle ouvre quand même le menu de Nacre, par le crochet qui n'existe que tant qu'elle est tenue.
@@ -72,7 +72,7 @@ void ClavierDebut(HWND h) {
 void ClavierRaccourci(int id) {
     switch (id) {
     case K_FICHIERS: Ouvrir(L"explorer.exe"); break;
-    case K_PRESSE: PresseBasculer(); break; case K_EMOJI: EmojisBasculer(); break;
+    case K_DISPO: DispositionsOuvrir(); break; case K_PRESSE: PresseBasculer(); break; case K_EMOJI: EmojisBasculer(); break;
     case K_EXEC: MenuBasculer(L">"); break;
     case K_BUREAU: BureauMontrer(); break;
     case K_CHERCHER: MenuBasculer(); break;

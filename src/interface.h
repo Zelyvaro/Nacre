@@ -23,6 +23,11 @@ void Basculer(HWND h);                           // active, ou réduit si déjà
 bool PleinEcran(HMONITOR m);
 void Ranger(HWND h, int zone);                   // 0 plein, 1 gauche, 2 droite, 3-6 quarts, 7 réduire, 8 restaurer
 void RangerTouche(UINT vk, bool maj);
+void PoserEn(HWND h, RECT zone, RECT avant);    // zone libre ; avant : place à retrouver ensuite
+void RendreTaille(HWND h);                       // fenêtre rangée puis déplacée : sa taille d'origine
+void DispositionsArrimage(bool nacre);          // l'accrochage aux bords de Windows se tait quand Nacre s'en charge
+void DispositionsDebut();                        // plans en haut de l'écran pendant qu'on tient une fenêtre
+void DispositionsOuvrir();                       // Win + Z
 
 // ── Barre ──
 void BarreDebut();
@@ -42,7 +47,7 @@ void PlateauBasculer(int x);
 void FermerPanneaux(Surface* sauf = nullptr);
 struct Entree { const char* icone; wstring texte; Fn action; bool rouge = false; wstring touche = L""; bool gris = false, coche = false; ComPtr<ID2D1Bitmap> img = {}; std::function<vector<Entree>()> sous = {}; };   // texte vide : séparation
 void MenuPetit(int x, int y, vector<Entree> e);  // s'ouvre au-dessus du point si besoin
-Surface* MenuPetitSurface();
+Surface* MenuPetitSurface(); bool MenuDehors();   // le menu complet, tenu par un autre processus, est devant
 void Apercu(const Groupe& g, int cx, int haut);  // miniatures d'un groupe
 void ApercuFermer(bool vite = false);
 void Pastille(const char* icone, const wstring& texte, float niveau);  // volume
@@ -89,6 +94,9 @@ void AvisLire();
 void AvisRetirer(unsigned id);                   // 0 : tout
 
 // ── Bureau ──
+void MenuComplet(const vector<wstring>& cibles, POINT p, const wstring& suite = L"");   // le menu de Windows, dessiné par Nacre ; suite : « d:<dossier> », « m0 » ou « m1 » (menu Démarrer, épinglée ou non)
+inline wstring CibleApp(const wstring& id) { return id.rfind(L"fichier:", 0) == 0 ? id.substr(8) : L"shell:AppsFolder\\" + id; }
+void Commande(const wstring& c);                 // reçue du menu complet, qui tourne à part
 void BureauDebut();
 void BureauRefaire();
 void BureauMontrer();                            // Win + D
