@@ -52,15 +52,15 @@ Get-Process CalculatorApp, WinStore.App -ErrorAction SilentlyContinue | Stop-Pro
 Voir "l'explorateur repart une minute après la dernière app" (Attendre { -not (Get-Process explorer -ErrorAction SilentlyContinue) } 85); Start-Sleep 3
 Voir "Nacre retrouve la fenêtre du bureau" ($(  $q = [uint32]0; [void][U]::GetWindowThreadProcessId([U]::GetShellWindow(), [ref]$q); (Get-Process -Id $q -ErrorAction SilentlyContinue).Name -eq 'Nacre'))
 Voir "la zone de travail n'a pas bougé" ((Zone) -eq $zone) "$(Zone)"
-Touches 0x5B; Voir "la touche Windows répond toujours" (Attendre { Visible 'Menu Nacre' } 6); Touches 0x1B; Image 'apres'
+Touches 0x5B; Voir "la touche Windows répond toujours" (Attendre { Visible 'Menu Nacre' } 6); Start-Sleep 1; Touches 0x5B; Start-Sleep 1; Voir "et elle le referme (toujours)" (-not (Visible 'Menu Nacre')); if (Visible 'Menu Nacre') { Touches 0x1B }; Image 'apres'
 
 # Nacre relancé, comme après une mise à jour : la touche doit répondre encore
 $i = [uint32]0; [void][U]::GetWindowThreadProcessId([U]::FindWindowW('Nacre.Surface', 'Barre Nacre'), [ref]$i); Stop-Process -Id $i -Force; Start-Sleep 2; Voir "Nacre relancé" (Attendre { Visible 'Barre Nacre' } 12); Start-Sleep 3
-Touches 0x5B; Voir "la touche Windows répond après une relance" (Attendre { Visible 'Menu Nacre' } 6); Touches 0x1B; Start-Sleep 1
+Touches 0x5B; Voir "la touche Windows répond après une relance" (Attendre { Visible 'Menu Nacre' } 6); Start-Sleep 1; Touches 0x5B; Start-Sleep 1; Voir "et elle le referme (relance)" (-not (Visible 'Menu Nacre')); if (Visible 'Menu Nacre') { Touches 0x1B }; Start-Sleep 1
 
 Ouvrir 'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App'
 Voir "la Calculatrice se rouvre" (Attendre { [V]::Fen() -match 'ApplicationFrameWindow\[Calc[^]]*\] visible À' } 20) ([V]::Fen()); Start-Sleep 2; Image 'calculatrice-2'
-Touches 0x5B; Voir "le menu de Nacre aussi" (Attendre { Visible 'Menu Nacre' } 6); Touches 0x1B
+Touches 0x5B; Voir "le menu de Nacre aussi" (Attendre { Visible 'Menu Nacre' } 6); Start-Sleep 1; Touches 0x5B; Start-Sleep 1; Voir "et elle le referme (aussi)" (-not (Visible 'Menu Nacre')); if (Visible 'Menu Nacre') { Touches 0x1B }
 
 # ouvertures à froid répétées : l'explorateur vient de démarrer, l'app ne doit pas rester sans fenêtre
 foreach ($k in 1..4) {
