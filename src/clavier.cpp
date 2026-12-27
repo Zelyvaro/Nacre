@@ -1,4 +1,4 @@
-// Raccourcis Windows, touches volume, réseau. Aucun crochet clavier : rien ne ralentit les touches en jeu.
+// Raccourcis Windows, touches volume, réseau. Aucun crochet clavier en jeu : le seul vit le temps d'un Win + flèche.
 #include "interface.h"
 #include <winsock2.h>
 #include <ws2ipdef.h>
@@ -10,16 +10,24 @@ enum { K_FICHIERS = 1, K_EXEC, K_BUREAU, K_CHERCHER, K_VOLET, K_CAL, K_PARAM, K_
 
 static bool g_fleches = false;
 void LibererRaccourcis();
+// Windows retient Win + flèches avant l'écoute brute. Un crochet les voit, mais il n'existe que tant que la touche Windows est enfoncée :
+// jamais en jeu. Il laisse passer la touche, sinon Windows croirait la touche Windows pressée seule et ouvrirait le menu.
+static HHOOK g_crochet = nullptr;
+static bool WinTenue() { return GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0; }
+static LRESULT CALLBACK Crochet(int c, WPARAM w, LPARAM l) {
+    if (c == HC_ACTION && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN)) {
+        UINT k = ((KBDLLHOOKSTRUCT*)l)->vkCode;
+        if (k >= VK_LEFT && k <= VK_DOWN && WinTenue() && GetAsyncKeyState(VK_CONTROL) >= 0 && GetAsyncKeyState(VK_MENU) >= 0) {
+            bool maj = GetAsyncKeyState(VK_SHIFT) < 0; DansInterface([k, maj] { RangerTouche(k, maj); });
+        }
+    }
+    return CallNextHookEx(nullptr, c, w, l);
+}
 void ClavierBrut(LPARAM l) {
-    static int recus = 0; if (!recus++) Journal(L"flèches : l'écoute reçoit le clavier");
     RAWINPUT r; UINT n = sizeof r; if (GetRawInputData((HRAWINPUT)l, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) == (UINT)-1 || r.header.dwType != RIM_TYPEKEYBOARD) return;
-    // l'état de la touche Windows vient de la même file : GetAsyncKeyState peut déjà être passé à la suite
-    static bool win = false; USHORT k = r.data.keyboard.VKey; bool haut = r.data.keyboard.Flags & RI_KEY_BREAK;
-    if (k == VK_LWIN || k == VK_RWIN) { win = !haut; return; }
-    if (haut || k < VK_LEFT || k > VK_DOWN || !win) return;
-    if (GetAsyncKeyState(VK_CONTROL) < 0 || GetAsyncKeyState(VK_MENU) < 0) return;
-    static int dit = 0; if (dit++ < 3) { wchar_t c[64] = L""; GetClassNameW(GetForegroundWindow(), c, 64); Journal(L"Win + flèche %u sur %s", k, c); }
-    RangerTouche(k, GetAsyncKeyState(VK_SHIFT) < 0);
+    USHORT k = r.data.keyboard.VKey; bool haut = r.data.keyboard.Flags & RI_KEY_BREAK, win = k == VK_LWIN || k == VK_RWIN;
+    if (win && !haut) { if (!g_crochet && !(g_crochet = SetWindowsHookExW(WH_KEYBOARD_LL, Crochet, GetModuleHandleW(nullptr), 0))) Journal(L"flèches : refusées (%u)", GetLastError()); }
+    else if (g_crochet && (win || !WinTenue())) { UnhookWindowsHookEx(g_crochet); g_crochet = nullptr; }   // aussi après Win + L, où le relâchement nous échappe
 }
 void ClavierDebut(HWND h) {
     RegisterShellHookWindow(h);
