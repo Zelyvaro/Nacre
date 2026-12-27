@@ -77,7 +77,8 @@ struct EmojiV : Volet {
         res.clear(); wstring t = SansAccent(q.t); int n = (int)std::size(EMOS); defile = 0;
         if (t.empty()) { for (auto& r : Couper(RegLire(HKEY_CURRENT_USER, RECENTS, L"Emojis"), L' ')) for (int i = 0; i < n; i++) if (r == EMOS[i].e) res.push_back(i); if (res.size() > 9) res.resize(9); while (res.size() % 9) res.push_back(-1); for (int i = 0; i < n; i++) res.push_back(i); }
         else for (int i = 0; i < n; i++) { bool ok = true; wstring m = SansAccent(EMOS[i].m); for (auto& k : Couper(t, L' ')) if (m.find(k) == wstring::npos) ok = false; if (ok) res.push_back(i); }
-        if (!t.empty()) std::stable_partition(res.begin(), res.end(), [&](int i) { return SansAccent(EMOS[i].m).rfind(t, 0) == 0; });   // le mot principal d'abord
+        if (!t.empty()) std::stable_partition(res.begin(), res.end(), [&](int i) { return SansAccent(EMOS[i].m).rfind(t, 0) == 0; });
+        if (!t.empty()) std::stable_partition(res.begin(), res.end(), [&](int i) { return (SansAccent(EMOS[i].m) + L" ").rfind(t + L" ", 0) == 0; });   // le mot principal d'abord
     }
     void Go() { Retenir(); q.Mettre(L""); Filtrer(); POINT p; GetCursorPos(&p); Poser(g_essai ? Moniteurs()[0].r.left + 260 : p.x, 436, 440); anims.clear(); Montrer(!g_essai); }
     void Mettre(int i) {
@@ -94,7 +95,15 @@ struct EmojiV : Volet {
         g.FinDecouper(); if (res.empty()) g.Texte(L"Aucun emoji", { x, y, x + w, p.bottom }, 14, 500, T.doux, Centre);
     }
 };
-void EmojisBasculer() { auto v = Unique<EmojiV>(); if (v->visible) v->Cacher(); else { FermerPanneaux(v); v->Go(); } }
+// La police des emojis en couleur prend 46 Mo et ne les rend jamais : le panneau vit dans un processus court.
+void EmojisBasculer() {
+    HWND v = FindWindowW(L"Nacre.Surface", L"Emojis Nacre"); if (v && IsWindowVisible(v)) { PostMessageW(v, WM_KEYDOWN, VK_ESCAPE, 0); return; }
+    Retenir(); FermerPanneaux(); Outil(Format(L"--emojis %llu", (unsigned long long)(ULONG_PTR)g_avant));
+}
+int FenetreEmojis(HWND avant) {
+    Fil(); g_avant = avant; struct Seul : EmojiV { void Ferme() override { Plus_tard(700, [] { PostQuitMessage(0); }); } } v; v.Creer(WS_EX_TOOLWINDOW); v.Go();
+    MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); } return 0;
+}
 void PhotosPresse(const wstring& d) {
     Morceau a; a.texte = L"https://github.com/Zelyvaro/Nacre"; a.garde = true; Morceau b; b.texte = L"Une phrase un peu plus longue, copiée depuis une page, qui passe sur deux lignes sans déborder du cadre."; Morceau c; c.texte = L"192.168.1.20"; vector<uint32_t> px(320 * 180); for (int i = 0; i < 320 * 180; i++) px[i] = 0xFF000000 | (i % 320 * 255 / 320) << 16 | (i / 320 * 255 / 180) << 8 | 0xC0; c.png = ""; Morceau i; i.png = "x"; i.vue = BitmapDe(px.data(), 320, 180); i.w = 320; i.h = 180;
     g_presse = { b, i, a, c }; { PresseV v; v.Poser(Moniteurs()[0].r.left + 260, 380, 480); v.Photo(d + L"\\presse.png"); } { EmojiV v; v.Filtrer(); v.Poser(Moniteurs()[0].r.left + 260, 436, 440); v.Photo(d + L"\\emojis.png"); } g_presse.clear();

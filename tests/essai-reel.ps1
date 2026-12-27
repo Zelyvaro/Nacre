@@ -85,7 +85,7 @@ Pomper 2000; Image '9-cadre'; $bm = [Drawing.Bitmap]::new("$dos\9-cadre.png"); $
 [void][U]::SetForegroundWindow($fe.Handle); Touches 0x5B, 0xBE; Pomper 1500; Voir 'Win + point ouvre les emojis' (Visible 'Emojis Nacre'); [Windows.Forms.SendKeys]::SendWait('feu'); Pomper 600; Image '9-emojis'; Touches 0x0D; Pomper 1200; Voir 'emoji écrit' ($zt.Text -match [char]::ConvertFromUtf32(0x1F525)) "« $($zt.Text) »"; $fe.Close(); $fe.Dispose()
 $acc = 'HKCU:\Software\Microsoft\Windows\DWM'; Voir "couleur d'accent posée" (Test-Path 'HKCU:\Software\Nacre\Avant')
 Get-Process SystemSettings, notepad, explorer -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Sleep 4; $ap = Prive 'Nacre'; Dire "mémoire de Nacre : $ap Mo, contre $avant Mo pour Windows"; Voir 'plus légère que Windows' ($ap -gt 0 -and $ap -lt $avant)
+Start-Sleep 4; $ap = Prive 'Nacre'; Get-CimInstance Win32_Process -Filter "Name='Nacre.exe'" | ForEach-Object { Dire "INFO  $([math]::Round($_.PrivatePageCount / 1MB, 1)) Mo : $($_.CommandLine -replace '^.*?Nacre.exe"?\s*', '')" }; Dire "mémoire de Nacre : $ap Mo, contre $avant Mo pour Windows"; Voir 'plus légère que Windows' ($ap -gt 0 -and $ap -lt $avant)
 
 # ── Pannes ──
 $i = { $q = [uint32]0; [void][U]::GetWindowThreadProcessId([U]::FindWindowW('Nacre.Noyau', $rien), [ref]$q); $q }

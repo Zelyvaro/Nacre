@@ -105,6 +105,8 @@ void PresseDebut(HWND h);
 void PresseNoter();                              // le contenu du presse-papiers a changé
 void PresseBasculer();
 void EmojisBasculer();
+int FenetreEmojis(HWND avant);
+void Fil();
 
 // ── Général ──
 extern HWND g_noyau;
