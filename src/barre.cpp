@@ -89,7 +89,7 @@ struct Barre : Surface {
             Rf z = Boite(xa, y, c, t);
             g.Plein(Boite(xa + 2, y + 4, c - 4, t - 8), ray - 3, Fondu(T.plein, std::max(s, k * .9f)));
             float i = ic * (1 + s * .07f - ap * .10f), cy = y + t / 2 - 1.5f;
-            if (auto b = IconeDe(a.source)) g.Image(b, Boite(xa + c / 2 - i / 2, cy - i / 2, i, i));
+            if (g.App(a.source, Boite(xa + c / 2 - i / 2, cy - i / 2, i, i))) {}
             else g.Icone("appli", xa + c / 2, cy, ic * .8f, T.doux);
             float o = Anim(id + 800000000, a.fen.empty() ? 0.f : 1.f);
             if (o > .01f) {

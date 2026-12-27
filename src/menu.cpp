@@ -91,7 +91,7 @@ struct Menu : Surface {
     void Case(Toile& g, int id, Rf r, const App& a) {
         float s = Sur(id), i = 38 * (1 + .06f * s), cx = (r.left + r.right) / 2;
         g.Plein({ r.left + 3, r.top + 2, r.right - 3, r.bottom - 2 }, 14, Fondu(T.plein, s));
-        if (auto b = IconeDe(a.Source())) g.Image(b, Boite(cx - i / 2, r.top + 32 - i / 2, i, i)); else g.Icone("appli", cx, r.top + 32, 28, T.doux);
+        if (g.App(a.Source(), Boite(cx - i / 2, r.top + 32 - i / 2, i, i))) {} else g.Icone("appli", cx, r.top + 32, 28, T.doux);
         g.Texte(a.nom, { r.left + 6, r.top + 57, r.right - 6, r.top + 90 }, 12.f, 400, T.texte, Centre, true);
         wstring n = a.id; Ajouter(id, r, [this, n] { Faire([n] { LancerApp(n); }); }, [this, n] { MenuDe(n); });
     }
@@ -143,7 +143,7 @@ struct Menu : Surface {
                 Rf b = Boite(x, yy, w, ht - 4); if (survol == id && souris.x > 0) c = true;
                 float k = Anim(id, c ? 1.f : 0.f, 22); g.Plein(b, 15, Fondu(T.plein, k)); if (i == 0) g.NacreContour(b, 15, .75f * k);
                 float ic = i ? 28.f : 40.f, cy = yy + (ht - 4) / 2;
-                if (r.icone) g.Icone(r.icone, x + 34, cy, ic * .75f, T.texte); else if (auto bm = IconeDe(r.source)) g.Image(bm, Boite(x + 34 - ic / 2, cy - ic / 2, ic, ic));
+                if (r.icone) g.Icone(r.icone, x + 34, cy, ic * .75f, T.texte); else if (g.App(r.source, Boite(x + 34 - ic / 2, cy - ic / 2, ic, ic))) {}
                 float ln = r.note.empty() ? 0 : g.Largeur(r.note, 12.5f, 400) + 20;
                 g.Texte(r.nom, { x + 68, yy, x + w - 14 - ln, yy + ht - 4 }, i ? 14.5f : 16.5f, i ? 500 : 600, T.texte);
                 if (ln) g.Texte(r.note, { x + w - 14 - ln, yy, x + w - 16, yy + ht - 4 }, 12.5f, 400, T.doux, Droite);

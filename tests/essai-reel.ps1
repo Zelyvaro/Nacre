@@ -17,6 +17,7 @@ public static class U {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
   [DllImport("user32.dll")] public static extern IntPtr LoadIconW(IntPtr i, IntPtr n);
+  [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr h, StringBuilder b, int n);
 }
@@ -39,6 +40,8 @@ if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process e
 $session = (Get-Process -Id $PID).SessionId; Dire "session $session, Windows $([Environment]::OSVersion.Version), explorateur : $((Get-Process explorer -ErrorAction SilentlyContinue).Count)"
 Image '0-windows'; $avant = Prive $shell; Dire "mémoire de l'interface Windows : $avant Mo"
 
+function Couleurs { $k = 'HKCU:\Software\Microsoft\Windows\DWM', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; ($k | ForEach-Object { $p = Get-ItemProperty $_ -ErrorAction SilentlyContinue; foreach ($n in 'AccentColor', 'ColorizationColor', 'ColorizationAfterglow', 'AccentColorMenu', 'StartColorMenu', 'AccentPalette', 'AppsUseLightTheme', 'SystemUsesLightTheme') { "$n=$($p.$n)" } }) -join ';' }
+$coul = Couleurs
 # ── Installation ──
 $p = Start-Process $exe '--photo', "$dos\photos", '--essai' -PassThru; if (-not $p.WaitForExit(60000)) { $p.Kill() }
 Start-Process $exe '--catalogue' -Wait; $p = Start-Process $exe '--poser' -PassThru -Wait
@@ -59,9 +62,28 @@ Voir 'place gardée pour la barre' ([Windows.Forms.SystemInformation]::WorkingAr
 Touches 0x5B, 0x44; Start-Sleep 1; Image '4-bureau'; Touches 0x5B, 0x44; Start-Sleep 1; Touches 0x5B, 0x41; Start-Sleep 2; Image '5-volet'; Voir 'Win + A ouvre le centre de contrôle' (Visible 'Nacre'); Touches 0x1B; Touches 0x5B, 0x4E; Start-Sleep 2; Image '6-calendrier'; Touches 0x1B
 $f = [Windows.Forms.Form]::new(); $id = New-Object U+NID; $id.cb = [Runtime.InteropServices.Marshal]::SizeOf($id); $id.h = $f.Handle; $id.id = 7; $id.fl = 7; $id.cbm = 0x8001; $id.ic = [U]::LoadIconW([IntPtr]::Zero, [IntPtr]32516); $id.tip = 'Essai'
 Voir 'icône de notification acceptée' ([U]::Shell_NotifyIconW(0, [ref]$id)); $id.fl = 16; $id.info = 'Le message arrive bien.'; $id.titre = 'Essai'; Voir 'bulle acceptée' ([U]::Shell_NotifyIconW(1, [ref]$id)); Start-Sleep 1; Image '7-avis'; Voir 'icône retirée' ([U]::Shell_NotifyIconW(2, [ref]$id))
-Start-Process explorer.exe "$env:WINDIR"; $d = Attendre { [U]::FindWindowW('CabinetWClass', $rien) -ne [IntPtr]::Zero } 15; Start-Sleep 2; Image '8-dossier'; Voir "un dossier s'ouvre, sans l'interface de Windows" ($d -and (Visible 'Barre Nacre')); $q = [uint32]0; [void][U]::GetWindowThreadProcessId([U]::FindWindowW('Shell_TrayWnd', $rien), [ref]$q); Voir 'Nacre garde la barre' ((Get-Process -Id $q).Name -eq 'Nacre'); Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Process $pose '--ouvrir', 'ms-settings:' -Wait; $s = Attendre { $x = [U]::FindWindowW('ApplicationFrameWindow', $rien); $x -ne [IntPtr]::Zero -and [U]::IsWindowVisible($x) } 8; Image '9-parametres'; Dire "INFO  Paramètres de Windows sous Nacre : $s, processus : $([bool](Get-Process SystemSettings -ErrorAction SilentlyContinue))"
-Start-Process $pose '--ouvrir', 'control.exe' -Wait; Start-Sleep 4; Image '9-panneau'; Dire "INFO  CustomShellHost : $(Test-Path $env:WINDIR\System32\CustomShellHost.exe)"
+
+# ── Dossiers, Paramètres, presse-papiers, cadres ──
+function Fermer($t) { $h = [U]::FindWindowW('Nacre.Surface', $t); if ($h -ne [IntPtr]::Zero) { [void][U]::PostMessageW($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void](Attendre { -not (Visible $t) } 4) } }
+function Devant($t) { $h = [U]::FindWindowW('Nacre.Surface', $t); [void][U]::SetForegroundWindow($h); Start-Sleep -Milliseconds 500; [U]::GetForegroundWindow() -eq $h }
+Touches 0x5B, 0x45; Voir "Win + E ouvre l'explorateur de Nacre" (Attendre { Visible 'Ce PC' } 8); Start-Sleep 1; Image '8-ce-pc'; Fermer 'Ce PC'
+$w = "$env:USERPROFILE\essai-nacre"; New-Item -ItemType Directory -Force "$w\source", "$w\arrivee" | Out-Null; 'un' | Set-Content "$w\source\un.txt"; 'deux' | Set-Content "$w\source\deux.txt"
+Start-Process explorer.exe "$w\source"; Voir "dossier d'une autre app repris" (Attendre { Visible 'source' } 12); Start-Sleep 1; Voir "la fenêtre de Windows est partie" (Attendre { $x = [U]::FindWindowW('CabinetWClass', $rien); $x -eq [IntPtr]::Zero -or -not [U]::IsWindowVisible($x) } 6); Voir 'Nacre garde la barre' ((Get-Process -Id $(($q = [uint32]0); [void][U]::GetWindowThreadProcessId([U]::FindWindowW('Shell_TrayWnd', $rien), [ref]$q); $q)).Name -eq 'Nacre')
+$d = Devant 'source'; Dire "INFO  dossier devant : $d"; Touches 0x11, 0x41; Touches 0x11, 0x43; Start-Sleep 1; Image '8-dossier'; Fermer 'source'
+Start-Process $pose '--fichiers', "`"$w\arrivee`""; [void](Attendre { Visible 'arrivee' } 8); [void](Devant 'arrivee'); Touches 0x11, 0x56; Voir 'copier-coller entre dossiers' (Attendre { (Test-Path "$w\arrivee\un.txt") -and (Test-Path "$w\arrivee\deux.txt") } 10); Start-Sleep 1
+[void](Devant 'arrivee'); Touches 0x11, 0x10, 0x4E; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('photos{ENTER}'); Voir 'nouveau dossier nommé' (Attendre { Test-Path "$w\arrivee\photos" } 6)
+[Windows.Forms.SendKeys]::SendWait('un'); Start-Sleep 1; Touches 0x71; Start-Sleep -Milliseconds 400; [Windows.Forms.SendKeys]::SendWait('renomme{ENTER}'); Voir 'renommage' (Attendre { Test-Path "$w\arrivee\renomme.txt" } 6); Start-Sleep 1
+Image '8-renomme'; Touches 0x2E; Voir 'suppression vers la corbeille' (Attendre { -not (Test-Path "$w\arrivee\renomme.txt") } 8); Fermer 'arrivee'; Start-Process $pose '--fichiers', 'corbeille'; [void](Attendre { Visible 'Corbeille' } 8); [void](Devant 'Corbeille'); Start-Sleep 1; Touches 0x11, 0x41; Image '8-corbeille'; Touches 0x0D; Voir 'restauration depuis la corbeille' (Attendre { Test-Path "$w\arrivee\renomme.txt" } 8); Fermer 'Corbeille'
+"$w\source\un.txt" | Set-Content "$w\liste.txt" -Encoding utf8NoBOM; Start-Process $pose '--menu', "`"$w\liste.txt`"", '300', '200'; Voir 'clic droit dessiné par Nacre' (Attendre { Visible 'Petit menu Nacre' } 10); Start-Sleep 1; Image '8-clic-droit'; Touches 0x1B
+Start-Process $pose '--proprietes', "`"$w\source\un.txt`""; Voir 'propriétés' (Attendre { Visible 'Propriétés Nacre' } 6); Start-Sleep 1; Image '8-proprietes'; Fermer 'Propriétés Nacre'
+Start-Process $pose '--ouvrir', 'ms-settings:display'; Voir 'Paramètres de Nacre' (Attendre { Visible 'Paramètres' } 8); Start-Sleep 2; Image '9-parametres'; Start-Process $pose '--ouvrir', 'ms-settings:appsfeatures'; Start-Sleep 3; Image '9-applications'; Voir 'une seule fenêtre de Paramètres' (@(Get-CimInstance Win32_Process -Filter "Name='Nacre.exe'" | Where-Object CommandLine -match 'ms-settings').Count -eq 1); Fermer 'Paramètres'
+Start-Process $pose '--ouvrir', 'control.exe'; Start-Sleep 5; Image '9-panneau'; $x = [U]::FindWindowW('CabinetWClass', $rien); Voir 'le panneau classique reste ouvert' ($x -ne [IntPtr]::Zero -and [U]::IsWindowVisible($x)); [void][U]::PostMessageW($x, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+$fe = [Windows.Forms.Form]::new(); $fe.Text = 'App'; $fe.StartPosition = 'Manual'; $fe.Left = 100; $fe.Top = 80; $fe.Width = 600; $fe.Height = 300; $zt = [Windows.Forms.TextBox]::new(); $zt.Multiline = $true; $zt.Dock = 'Fill'; $fe.Controls.Add($zt); $fe.Show(); $fe.Activate(); [void]$zt.Focus()
+function Pomper($ms) { $t = (Get-Date).AddMilliseconds($ms); while ((Get-Date) -lt $t) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 20 } }
+Pomper 2000; Image '9-cadre'; $bm = [Drawing.Bitmap]::new("$dos\9-cadre.png"); $px = $bm.GetPixel(400, 95); $bm.Dispose(); Voir 'cadre Nacre sur une autre app' ($px.R -lt 30 -and $px.G -lt 30 -and $px.B -lt 40) "$($px.R),$($px.G),$($px.B)"
+[Windows.Forms.Clipboard]::SetText('premier'); Pomper 700; [Windows.Forms.Clipboard]::SetText('second'); Pomper 700; [void][U]::SetForegroundWindow($fe.Handle); [void]$zt.Focus(); Pomper 300; Touches 0x5B, 0x56; Pomper 1500; Voir 'Win + V ouvre le presse-papiers' (Visible 'Presse-papiers Nacre'); Image '9-presse'; Touches 0x28; Touches 0x0D; Pomper 1200; Voir 'coller depuis le presse-papiers' ($zt.Text -eq 'premier') "« $($zt.Text) »"
+[void][U]::SetForegroundWindow($fe.Handle); Touches 0x5B, 0xBE; Pomper 1500; Voir 'Win + point ouvre les emojis' (Visible 'Emojis Nacre'); [Windows.Forms.SendKeys]::SendWait('feu'); Pomper 600; Image '9-emojis'; Touches 0x0D; Pomper 1200; Voir 'emoji écrit' ($zt.Text -match [char]::ConvertFromUtf32(0x1F525)) "« $($zt.Text) »"; $fe.Close(); $fe.Dispose()
+$acc = 'HKCU:\Software\Microsoft\Windows\DWM'; Voir "couleur d'accent posée" (Test-Path 'HKCU:\Software\Nacre\Avant')
 Get-Process SystemSettings, notepad, explorer -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 4; $ap = Prive 'Nacre'; Dire "mémoire de Nacre : $ap Mo, contre $avant Mo pour Windows"; Voir 'plus légère que Windows' ($ap -gt 0 -and $ap -lt $avant)
 
@@ -71,7 +93,7 @@ $a = & $i; Stop-Process -Id $a -Force; Voir "relancée après un plantage" (Atte
 foreach ($k in 1, 2) { $a = & $i; if ($a) { Stop-Process -Id $a -Force }; Start-Sleep 5 }
 Voir 'trois plantages : Windows revient' (Attendre { Get-Process explorer -ErrorAction SilentlyContinue } 15); Voir 'ouverture de session rendue à Windows' (-not (Get-ItemProperty $logon -ErrorAction SilentlyContinue).Shell); Start-Sleep 8; Image '10-windows'
 $q = [uint32]0; [void][U]::GetWindowThreadProcessId([U]::FindWindowW('Shell_TrayWnd', $rien), [ref]$q); Voir "l'explorateur retrouve sa barre" ((Get-Process -Id $q -ErrorAction SilentlyContinue).Name -eq 'explorer')
-Start-Process $pose '--poser' -Wait; $p = Start-Process $pose '--nacre' -PassThru; [void]$p.WaitForExit(40000); Start-Sleep 3; Voir 'seconde bascule' (Visible 'Barre Nacre'); $p = Start-Process $pose '--windows' -PassThru; [void]$p.WaitForExit(40000); Voir 'retour demandé à Windows' ((Get-Process explorer -ErrorAction SilentlyContinue) -and -not (Visible 'Barre Nacre'))
+Start-Process $pose '--poser' -Wait; $p = Start-Process $pose '--nacre' -PassThru; [void]$p.WaitForExit(40000); Start-Sleep 3; Voir 'seconde bascule' (Visible 'Barre Nacre'); $p = Start-Process $pose '--windows' -PassThru; [void]$p.WaitForExit(40000); Voir 'retour demandé à Windows' ((Get-Process explorer -ErrorAction SilentlyContinue) -and -not (Visible 'Barre Nacre')); $cf = Couleurs; Voir 'couleurs de Windows rendues' ($cf -eq $coul); if ($cf -ne $coul) { Dire "avant $coul"; Dire "après $cf" }
 Copy-Item "$env:LOCALAPPDATA\Nacre\journal.txt" $dos -ErrorAction SilentlyContinue
 Start-Process $pose '--retirer-tout' -Wait; Voir 'désinstallation : fichiers effacés' (Attendre { -not (Test-Path $pose) -and -not (Test-Path "$env:LOCALAPPDATA\Nacre") } 15); Voir 'désinstallation : registre rendu' (-not (Get-ItemProperty $logon -ErrorAction SilentlyContinue).Shell -and -not (Test-Path 'HKCU:\Software\Nacre') -and -not (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nacre'))
  Dire "$script:rate échec(s)"; $lignes | Set-Content "$dos\resultat.txt" -Encoding utf8; Get-Content "$dos\journal.txt"

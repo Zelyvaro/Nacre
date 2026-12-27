@@ -6,7 +6,7 @@
 #include <netioapi.h>
 
 int g_reseau = 1;
-enum { K_FICHIERS = 1, K_EXEC, K_BUREAU, K_CHERCHER, K_VOLET, K_CAL, K_PARAM, K_MENU2, K_REDUIRE, K_CAPTURE, K_IMPR, K_TAB, K_TABAR, K_TABWIN, K_PROJ, K_TACHES, K_HAUT, K_BAS, K_GAUCHE, K_DROITE, K_MGAUCHE, K_MDROITE, K_CHIFFRE = 100 };
+enum { K_FICHIERS = 1, K_EXEC, K_BUREAU, K_CHERCHER, K_VOLET, K_CAL, K_PARAM, K_MENU2, K_REDUIRE, K_CAPTURE, K_IMPR, K_TAB, K_TABAR, K_TABWIN, K_PROJ, K_TACHES, K_HAUT, K_BAS, K_GAUCHE, K_DROITE, K_MGAUCHE, K_MDROITE, K_PRESSE, K_EMOJI, K_CHIFFRE = 100 };
 
 static bool g_fleches = false;
 void LibererRaccourcis();
@@ -38,7 +38,7 @@ void ClavierDebut(HWND h) {
         { K_FICHIERS, MOD_WIN, 'E' }, { K_EXEC, MOD_WIN, 'R' }, { K_BUREAU, MOD_WIN, 'D' }, { K_CHERCHER, MOD_WIN, 'S' }, { K_VOLET, MOD_WIN, 'A' }, { K_CAL, MOD_WIN, 'N' },
         { K_PARAM, MOD_WIN, 'I' }, { K_MENU2, MOD_WIN, 'X' }, { K_REDUIRE, MOD_WIN, 'M' }, { K_CAPTURE, MOD_WIN | MOD_SHIFT, 'S' }, { K_IMPR, 0, VK_SNAPSHOT }, { K_TAB, MOD_ALT, VK_TAB }, { K_TABAR, MOD_ALT | MOD_SHIFT, VK_TAB },
         { K_TABWIN, MOD_WIN, VK_TAB }, { K_PROJ, MOD_WIN, 'P' }, { K_TACHES, MOD_CONTROL | MOD_SHIFT, VK_ESCAPE }, { K_HAUT, MOD_WIN, VK_UP }, { K_BAS, MOD_WIN, VK_DOWN }, { K_GAUCHE, MOD_WIN, VK_LEFT }, { K_DROITE, MOD_WIN, VK_RIGHT },
-        { K_MGAUCHE, MOD_WIN | MOD_SHIFT, VK_LEFT }, { K_MDROITE, MOD_WIN | MOD_SHIFT, VK_RIGHT } };
+        { K_PRESSE, MOD_WIN, 'V' }, { K_EMOJI, MOD_WIN, VK_OEM_PERIOD }, { K_MGAUCHE, MOD_WIN | MOD_SHIFT, VK_LEFT }, { K_MDROITE, MOD_WIN | MOD_SHIFT, VK_RIGHT } };
     LibererRaccourcis(); int rate = 0; for (auto& k : t) if (!RegisterHotKey(h, k.id, k.mod, k.vk)) {
         rate++; Journal(L"raccourci %d refusé", k.id);
         if (k.id >= K_HAUT && k.id <= K_MDROITE) g_fleches = true;
@@ -51,6 +51,7 @@ void ClavierDebut(HWND h) {
 void ClavierRaccourci(int id) {
     switch (id) {
     case K_FICHIERS: Ouvrir(L"explorer.exe"); break;
+    case K_PRESSE: PresseBasculer(); break; case K_EMOJI: EmojisBasculer(); break;
     case K_EXEC: MenuBasculer(L">"); break;
     case K_BUREAU: BureauMontrer(); break;
     case K_CHERCHER: MenuBasculer(); break;

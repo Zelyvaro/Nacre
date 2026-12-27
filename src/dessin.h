@@ -34,6 +34,13 @@ struct Toile {
     void Icone(const char* nom, float cx, float cy, float taille, Coul c, float ep = 1.75f);
     void Image(ID2D1Bitmap* b, Rf r, float a = 1);
     void Symbole(float cx, float cy, float taille, float a = 1, float t = 0);  // le logo
+    void Dossier(Rf r, const char* embleme = nullptr, float a = 1);   // icône de dossier Nacre
+    void Feuille(Rf r, const wstring& ext, float a = 1);              // icône de fichier, selon son extension
+    void Disque(Rf r, float a = 1);
+    bool App(const wstring& source, Rf r, float a = 1);               // icône d'une app ou d'un fichier ; faux si elle n'est pas prête
+    void ImageDans(ID2D1Bitmap* b, Rf r, float a = 1, float ray = 0); // garde les proportions
+    void Forme(const char* d, float x, float y, float k, Coul bord, float ep, float angle);   // tracé rempli d'accent, cerné
+    void Trait(const char* d, float x, float y, float k, Coul c, float ep);                   // transparent : dégradé d'accent
     void Halo(float cx, float cy, float ray, Coul c);
     void Decouper(Rf r);
     void FinDecouper();
@@ -50,6 +57,8 @@ struct Surface {
     float ech = 1;                                // échelle de l'écran
     bool visible = false, topmost = true, active = false;
     float alpha = 1, decal = 0;                   // animation d'ouverture
+    bool cadre = false;                           // vraie fenêtre : bords, agrandissement, place dans la barre
+    float minL = 520, minH = 360;
     vector<Zone> zones;
     int survol = 0, appui = 0;
     POINT souris{ -9999, -9999 };
@@ -63,6 +72,7 @@ struct Surface {
     virtual const wchar_t* Nom() { return L"Nacre"; }
     virtual void Touche(UINT) {}
     virtual void Car(wchar_t) {}
+    virtual bool Raccourci(UINT) { return false; }   // Alt + touche, boutons latéraux de la souris
     virtual void Molette(float) {}
     virtual void Perdu() {}                       // la fenêtre n'est plus au premier plan
     virtual void Sorti() {}                       // la souris est sortie
@@ -72,6 +82,7 @@ struct Surface {
     virtual LRESULT Message(UINT, WPARAM, LPARAM, bool&) { return 0; }
 
     void Creer(DWORD exstyle = 0);
+    void Boutons(Toile& g, float droite, float y, int id);   // réduire, agrandir, fermer
     void Placer(int x, int y, int w, int h);      // pixels
     void Montrer(bool activer);                   // avec animation
     void Cacher(bool anime = true);
@@ -92,12 +103,28 @@ private:
     bool traque = false;
 };
 
+// Champ de texte : curseur, sélection, copier-coller.
+struct Champ {
+    wstring t; int a = 0, b = 0; float dx = 0; bool cache = false; Rf r{};
+    void Mettre(const wstring& s, bool tout = true) { t = s; a = tout ? 0 : (int)s.size(); b = (int)s.size(); dx = 0; }
+    bool Touche(UINT k);                          // vrai si la touche a servi
+    bool Car(wchar_t c);
+    void Peindre(Toile& g, Rf r, float taille, int poids, bool actif, const wstring& indice = L"");
+    void Souris(float x, bool etendre);
+private:
+    float ta = 14; int po = 500; wstring Vu() const { return cache ? wstring(t.size(), L'•') : t; } void Oter();
+};
+void CopierTexte(const wstring& s);
+wstring TexteCopie();
+
 void DessinDebut();
 double Maintenant();
 extern ComPtr<IDWriteFactory> g_dw;
 extern ComPtr<IWICImagingFactory> g_wic;
 ComPtr<ID2D1Bitmap> BitmapDe(const void* bgra, int w, int h);   // prémultiplié
 ComPtr<ID2D1Bitmap> BitmapDe(HICON ic);
+bool PixelsDe(HBITMAP b, vector<uint32_t>& px, int& w, int& h);   // prémultiplié, transparence réparée si besoin
+void Habiller(HWND h, bool devant);                               // cadre d'une fenêtre aux couleurs de Nacre
 // Icône d'une app ou d'un fichier : nulle tant qu'elle n'est pas prête, le processus outil la prépare.
 ID2D1Bitmap* IconeDe(const wstring& source);
 void IconesOublier();

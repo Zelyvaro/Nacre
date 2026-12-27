@@ -162,14 +162,15 @@ wstring CheminDuProcessus(DWORD pid) {
 }
 
 // ── Jeu en cours (même logique que Parure et ZelyTooth) ──
+static const wchar_t* biblio[] = { L"\\steamapps\\common\\", L"\\epic games\\", L"\\xboxgames\\", L"\\riot games\\", L"\\ea games\\", L"\\rockstar games\\", L"\\gog galaxy\\games\\" };
+static const wchar_t* sauf[] = { L"\\launcher\\", L"\\steamworks shared\\", L"\\wallpaper_engine\\", L"\\social club\\", L"\\riot client\\", L"\\ue_" };
+bool CheminDeJeu(const wstring& x) { if (x.find(L"\\fivem") != wstring::npos) return true; for (auto s : sauf) if (x.find(s) != wstring::npos) return false; for (auto b : biblio) if (x.find(b) != wstring::npos) return true; return false; }
 wstring JeuEnCours() {
     QUERY_USER_NOTIFICATION_STATE q;
     if (SUCCEEDED(SHQueryUserNotificationState(&q)) && q == QUNS_RUNNING_D3D_FULL_SCREEN) return L"un jeu";
     static const wchar_t* connus[] = { L"eurotrucks2.exe", L"amtrucks.exe", L"fortniteclient-win64-shipping.exe", L"rocketleague.exe", L"gta5.exe",
         L"gta5_enhanced.exe", L"playgtav.exe", L"fivem.exe", L"rdr2.exe", L"cs2.exe", L"valorant-win64-shipping.exe", L"league of legends.exe",
         L"r5apex.exe", L"r5apex_dx12.exe", L"cod.exe" };
-    static const wchar_t* biblio[] = { L"\\steamapps\\common\\", L"\\epic games\\", L"\\xboxgames\\", L"\\riot games\\", L"\\ea games\\", L"\\rockstar games\\", L"\\gog galaxy\\games\\" };
-    static const wchar_t* sauf[] = { L"\\launcher\\", L"\\steamworks shared\\", L"\\wallpaper_engine\\", L"\\social club\\", L"\\riot client\\", L"\\ue_" };
     wstring r;
     HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (s == INVALID_HANDLE_VALUE) return r;
@@ -209,13 +210,14 @@ void Reglages::Lire() {
         else if (k == L"cacher") d.cacher = b; else if (k == L"autres") d.autres = v;
         else if (k == L"fond") d.fond = v; else if (k == L"icones") d.icones = b;
         else if (k == L"secondes") d.secondes = b; else if (k == L"avis") d.avis = b;
-        else if (k == L"maj") d.maj = b; else if (k == L"epingle" && !v.empty()) d.epingles.push_back(v);
+        else if (k == L"maj") d.maj = b; else if (k == L"cadres") d.cadres = b; else if (k == L"curseurs") d.curseurs = b; else if (k == L"fichiers") d.fichiers = b; else if (k == L"presse") d.presse = b; else if (k == L"epingle" && !v.empty()) d.epingles.push_back(v);
     }
     *this = d;
 }
 void Reglages::Ecrire() const {
     wstring s = L"theme=" + theme + L"\naccent=" + accent + Format(L"\ntaille=%d\ncacher=%d\n", taille, cacher)
         + L"autres=" + autres + L"\nfond=" + fond + Format(L"\nicones=%d\nsecondes=%d\navis=%d\nmaj=%d\n", icones, secondes, avis, maj);
+    s += Format(L"cadres=%d\ncurseurs=%d\nfichiers=%d\npresse=%d\n", cadres, curseurs, fichiers, presse);
     for (auto& e : epingles) s += L"epingle=" + e + L"\n";
     EcrireFichier(Donnees() + L"\\reglages.ini", Utf8(s));
 }

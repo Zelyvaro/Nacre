@@ -60,6 +60,7 @@ HANDLE Lancer(const wstring& args, bool cache = false);  // relance Nacre.exe av
 void Outil(const wstring& args);                         // idem, sans suivre
 wstring CheminDuProcessus(DWORD pid);
 void Ouvrir(const wstring& cible, const wstring& args = L"");
+bool CheminDeJeu(const wstring& exe);                    // en minuscules : rangé dans une bibliothèque de jeux
 wstring JeuEnCours();                                    // nom du jeu ouvert, vide sinon
 
 // ── Réglages ──
@@ -74,6 +75,10 @@ struct Reglages {
     bool secondes = false;
     bool avis = true;                 // notifications
     bool maj = true;                  // mises à jour automatiques
+    bool cadres = true;               // fenêtres de toutes les apps, couleur d'accent
+    bool curseurs = true;
+    bool fichiers = true;             // dossiers ouverts dans l'explorateur de Nacre
+    bool presse = true;               // historique du presse-papiers
     vector<wstring> epingles;
     void Lire();
     void Ecrire() const;

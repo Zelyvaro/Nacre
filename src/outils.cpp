@@ -1,11 +1,14 @@
 // Tâches courtes, chacune dans son propre processus : le shell de Windows et ses extensions ne restent jamais en mémoire.
-#include "dessin.h"
+#include "interface.h"
+#include "dialogue.h"
+#include "pose.h"
 #include <shlobj.h>
 #include <shlwapi.h>
 #include <propkey.h>
 #include <propvarutil.h>
 #include <powrprof.h>
 #include <atomic>
+void Fil(); int FenetreFichiers(const wstring&, const wstring&); int Reprendre(HWND);
 
 static vector<wstring> ListeDe(const wstring& f, bool effacer) { vector<wstring> v; for (auto& l : Couper(Utf16(LireFichier(f)), L'\n')) if (!l.empty()) v.push_back(l); if (effacer) DeleteFileW(f.c_str()); return v; }
 
@@ -102,21 +105,28 @@ static ComPtr<IContextMenu> MenuDe(const vector<wstring>& v, HWND h) {
     ComPtr<IContextMenu> m; vector<PIDLIST_ABSOLUTE> p; for (auto& f : v) { PIDLIST_ABSOLUTE i = nullptr; if (SUCCEEDED(SHParseDisplayName(f.c_str(), nullptr, &i, 0, nullptr))) p.push_back(i); } if (p.empty()) return m; ComPtr<IShellItemArray> a;
     if (SUCCEEDED(SHCreateShellItemArrayFromIDLists((UINT)p.size(), (PCIDLIST_ABSOLUTE*)p.data(), &a))) a->BindToHandler(nullptr, BHID_SFUIObject, IID_PPV_ARGS(&m)); (void)h; for (auto i : p) ILFree(i); return m;
 }
-static int Menu(const vector<wstring>& v, int x, int y) {
-    Sombre(); HWND h = Hote(); auto m = MenuDe(v, h); if (!m) return 1; m.As(&g_m2); m.As(&g_m3); HMENU k = CreatePopupMenu(); m->QueryContextMenu(k, 0, 1, 0x7000, CMF_NORMAL | CMF_EXPLORE | (GetKeyState(VK_SHIFT) < 0 ? CMF_EXTENDEDVERBS : 0));
-    if (v.size() == 1 && v[0][0] != L':') { AppendMenuW(k, MF_SEPARATOR, 0, nullptr); AppendMenuW(k, MF_STRING, 0x7100, L"Renommer"); }
-    ShowWindow(h, SW_SHOW); SetForegroundWindow(h); int c = TrackPopupMenuEx(k, TPM_RETURNCMD | TPM_RIGHTBUTTON, x, y, h, nullptr);
-    if (c == 0x7100) { if (HWND b = FindWindowW(L"Progman", nullptr)) { AllowSetForegroundWindow(ASFW_ANY); PostMessageW(b, WM_APP + 5, 0, 0); } }
-    else if (c > 0) { CMINVOKECOMMANDINFOEX i{ sizeof i }; i.fMask = CMIC_MASK_UNICODE | CMIC_MASK_PTINVOKE | CMIC_MASK_NOASYNC; i.hwnd = h; i.lpVerb = MAKEINTRESOURCEA(c - 1); i.lpVerbW = MAKEINTRESOURCEW(c - 1); i.nShow = SW_SHOWNORMAL; i.ptInvoke = { x, y }; m->InvokeCommand((CMINVOKECOMMANDINFO*)&i); // Propriétés et consorts vivent dans ce processus : on attend leurs fenêtres
-        ULONGLONG t = GetTickCount64(); for (;;) { MSG g; while (PeekMessageW(&g, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&g); DispatchMessageW(&g); } bool la = false; struct Q { HWND h; bool* l; } q{ h, &la }; EnumWindows([](HWND w, LPARAM l) -> BOOL { DWORD p; GetWindowThreadProcessId(w, &p); auto q = (Q*)l; if (p == GetCurrentProcessId() && w != q->h && IsWindowVisible(w)) *q->l = true; return TRUE; }, (LPARAM)&q); if (!la && GetTickCount64() - t > 4000) break; if (la) t = GetTickCount64(); MsgWaitForMultipleObjects(0, nullptr, FALSE, 200, QS_ALLINPUT); } }
+// Le menu que Windows et les apps composent, lu puis redessiné par Nacre
+static vector<Entree> LireMenu(HMENU k, int* choix) {
+    vector<Entree> v; int n = GetMenuItemCount(k); for (int i = 0; i < n; i++) {
+        wchar_t t[512] = L""; MENUITEMINFOW m{ sizeof m }; m.fMask = MIIM_STRING | MIIM_FTYPE | MIIM_STATE | MIIM_ID | MIIM_SUBMENU | MIIM_BITMAP; m.dwTypeData = t; m.cch = 511; if (!GetMenuItemInfoW(k, i, TRUE, &m)) continue;
+        if (m.fType & MFT_SEPARATOR) { if (!v.empty() && !v.back().texte.empty()) v.push_back({ nullptr, L"", {} }); continue; } wstring s; for (wchar_t* p = t; *p && *p != L'\t'; p++) if (*p != L'&' || p[1] == L'&') { s += *p; if (*p == L'&') p++; } if (s.empty()) continue;
+        Entree e{ nullptr, s, {} }; e.gris = m.fState & (MFS_DISABLED | MFS_GRAYED); e.coche = m.fState & MFS_CHECKED; int id = (int)m.wID; e.action = [choix, id] { *choix = id; };
+        if ((uintptr_t)m.hbmpItem > 12) { vector<uint32_t> px; int w, h; if (PixelsDe(m.hbmpItem, px, w, h)) e.img = BitmapDe(px.data(), w, h); }
+        if (HMENU q = m.hSubMenu) e.sous = [q, i, choix] { LRESULT r; if (g_m3) g_m3->HandleMenuMsg2(WM_INITMENUPOPUP, (WPARAM)q, i, &r); else if (g_m2) g_m2->HandleMenuMsg(WM_INITMENUPOPUP, (WPARAM)q, i); return LireMenu(q, choix); }; v.push_back(std::move(e));
+    } while (!v.empty() && v.back().texte.empty()) v.pop_back(); return v;
+}
+static int Menu(const vector<wstring>& v, int x, int y, HWND retour) {
+    Sombre(); Fil(); HWND h = Hote(); auto m = MenuDe(v, h); if (!m) return 1; m.As(&g_m2); m.As(&g_m3); HMENU k = CreatePopupMenu(); m->QueryContextMenu(k, 0, 1, 0x7000, CMF_NORMAL | CMF_EXPLORE | (GetKeyState(VK_SHIFT) < 0 ? CMF_EXTENDEDVERBS : 0)); int c = 0; auto e = LireMenu(k, &c);
+    if (v.size() == 1 && v[0][0] != L':') { e.push_back({ nullptr, L"", {} }); e.push_back({ "crayon", L"Renommer", [&c] { c = 0x7100; } }); } if (e.empty()) return 1;
+    MenuPetit(x, y, e); auto s = MenuPetitSurface(); MSG g; while ((s->visible || s->phase) && GetMessageW(&g, nullptr, 0, 0) > 0) { TranslateMessage(&g); DispatchMessageW(&g); }
+    wchar_t vb[64] = L""; if (c > 0 && c < 0x7000) m->GetCommandString(c - 1, GCS_VERBW, nullptr, (LPSTR)vb, 64);
+    if (c == 0x7100 || !_wcsicmp(vb, L"rename")) { HWND b = retour ? retour : FindWindowW(L"Progman", nullptr); if (b) { AllowSetForegroundWindow(ASFW_ANY); PostMessageW(b, WM_APP + 5, 0, 0); } }
+    else if (!_wcsicmp(vb, L"properties") && v.size() == 1 && Existe(v[0])) return Proprietes(v[0]); else if (!_wcsicmp(vb, L"delete")) return Operation(2, v, L""); else if (!_wcsicmp(vb, L"cut") || !_wcsicmp(vb, L"copy")) CopierFichiers(v, !_wcsicmp(vb, L"cut"));
+    else if (c > 0) { ShowWindow(h, SW_SHOW); SetForegroundWindow(h); CMINVOKECOMMANDINFOEX i{ sizeof i }; i.fMask = CMIC_MASK_UNICODE | CMIC_MASK_PTINVOKE | CMIC_MASK_NOASYNC; i.hwnd = h; i.lpVerb = MAKEINTRESOURCEA(c - 1); i.lpVerbW = MAKEINTRESOURCEW(c - 1); i.nShow = SW_SHOWNORMAL; i.ptInvoke = { x, y }; m->InvokeCommand((CMINVOKECOMMANDINFO*)&i); // certaines extensions ouvrent leurs fenêtres dans ce processus : on les attend
+        ULONGLONG t = GetTickCount64(); for (;;) { while (PeekMessageW(&g, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&g); DispatchMessageW(&g); } bool la = false; struct Q { HWND h; bool* l; } q{ h, &la }; EnumWindows([](HWND w, LPARAM l) -> BOOL { DWORD p; GetWindowThreadProcessId(w, &p); auto q = (Q*)l; if (p == GetCurrentProcessId() && w != q->h && IsWindowVisible(w)) *q->l = true; return TRUE; }, (LPARAM)&q); if (!la && GetTickCount64() - t > 4000) break; if (la) t = GetTickCount64(); MsgWaitForMultipleObjects(0, nullptr, FALSE, 200, QS_ALLINPUT); } }
     DestroyWindow(h); return 0;
 }
-static int Coller() { HWND h = Hote(); ComPtr<IShellFolder> d; ComPtr<IContextMenu> m; SHGetDesktopFolder(&d); if (FAILED(d->CreateViewObject(h, IID_PPV_ARGS(&m)))) return 1; HMENU k = CreatePopupMenu(); m->QueryContextMenu(k, 0, 1, 0x7000, CMF_NORMAL); CMINVOKECOMMANDINFO i{ sizeof i }; i.hwnd = h; i.fMask = CMIC_MASK_NOASYNC; i.lpVerb = "paste"; i.nShow = SW_SHOWNORMAL; return FAILED(m->InvokeCommand(&i)); }
-static int Copier(const vector<wstring>& v) { size_t n = sizeof(DROPFILES) + 2; for (auto& f : v) n += (f.size() + 1) * 2; HGLOBAL g = GlobalAlloc(GHND, n); auto d = (DROPFILES*)GlobalLock(g); d->pFiles = sizeof(DROPFILES); d->fWide = TRUE; auto p = (wchar_t*)(d + 1); for (auto& f : v) { wmemcpy(p, f.c_str(), f.size() + 1); p += f.size() + 1; } GlobalUnlock(g); if (!OpenClipboard(Hote())) return 1; EmptyClipboard(); SetClipboardData(CF_HDROP, g); CloseClipboard(); return 0; }
-static int Operer(const vector<wstring>& v, const wstring& dest, int q) {     // 0 copier, 1 déplacer, 2 corbeille
-    ComPtr<IFileOperation> o; if (FAILED(CoCreateInstance(CLSID_FileOperation, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&o)))) return 1; o->SetOperationFlags(FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR | (q == 2 ? FOFX_RECYCLEONDELETE : 0)); ComPtr<IShellItem> d; if (q != 2 && FAILED(SHCreateItemFromParsingName(dest.c_str(), nullptr, IID_PPV_ARGS(&d)))) return 1;
-    for (auto& f : v) { if (f[0] == L':') continue; ComPtr<IShellItem> i; if (FAILED(SHCreateItemFromParsingName(f.c_str(), nullptr, IID_PPV_ARGS(&i)))) continue; if (q == 2) o->DeleteItem(i.Get(), nullptr); else if (q == 1) { if (_wcsicmp(DossierDe(f).c_str(), dest.c_str())) o->MoveItem(i.Get(), d.Get(), nullptr, nullptr); } else o->CopyItem(i.Get(), d.Get(), nullptr, nullptr); } return FAILED(o->PerformOperations());
-}
+static int Coller() { bool dep; auto v = FichiersCopies(dep); PWSTR p = nullptr; if (v.empty() || FAILED(SHGetKnownFolderPath(FOLDERID_Desktop, 0, nullptr, &p))) return 1; wstring d = p; CoTaskMemFree(p); return Operation(dep ? 1 : 0, v, d); }
 
 // ── Capture d'écran ──
 static struct { HDC net, sombre; int x, y, w, h; POINT a, b; bool tire; } K;
@@ -154,16 +164,20 @@ static int Alim(const wstring& q) {
     if (q == L"verrou") return !LockWorkStation(); if (q == L"veille") return !SetSuspendState(FALSE, FALSE, FALSE); if (q == L"session") return !ExitWindowsEx(EWX_LOGOFF, SHTDN_REASON_FLAG_PLANNED); HANDLE t; TOKEN_PRIVILEGES p{ 1 }; if (OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &t)) { LookupPrivilegeValueW(nullptr, SE_SHUTDOWN_NAME, &p.Privileges[0].Luid); p.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED; AdjustTokenPrivileges(t, FALSE, &p, 0, nullptr, nullptr); }
     return InitiateShutdownW(nullptr, nullptr, 0, (q == L"redemarrer" ? SHUTDOWN_RESTART : SHUTDOWN_POWEROFF | SHUTDOWN_HYBRID), SHTDN_REASON_FLAG_PLANNED);
 }
-// Les Paramètres de Windows vivent dans l'explorateur : sous Nacre, on ouvre leur équivalent classique.
-static wstring Equivalent(const wstring& c, wstring& a) {
-    if (c.rfind(L"ms-settings:", 0) != 0 || !FindWindowW(L"Nacre.Noyau", L"Nacre")) return c;
-    wstring p = c.substr(12);
-    if (p.rfind(L"network", 0) == 0) a = L"ncpa.cpl"; else if (p.rfind(L"sound", 0) == 0) a = L"mmsys.cpl";
-    else if (p.rfind(L"display", 0) == 0) { a = L"display.dll,ShowAdapterSettings 0"; return L"rundll32.exe"; }
-    return L"control.exe";
+// Dossiers, Ce PC, corbeille et Paramètres s'ouvrent dans les fenêtres de Nacre. Vrai si c'est fait.
+static wstring SansGuillemets(wstring s) { while (!s.empty() && (s.front() == L' ' || s.front() == L'"')) s.erase(0, 1); while (!s.empty() && (s.back() == L' ' || s.back() == L'"')) s.pop_back(); return s; }
+static bool ChezNous(const wstring& cible, const wstring& args, int& r) {
+    wstring c = SansGuillemets(cible), b = Bas(c), n = Bas(NomDe(c)); bool nacre = g_essai || FindWindowW(L"Nacre.Noyau", L"Nacre");
+    if (nacre && b.rfind(L"ms-settings:", 0) == 0) { r = FenetreReglages(c.substr(12)); return true; } if (nacre && b.find(L"windows.immersivecontrolpanel") != wstring::npos) { r = FenetreReglages(L""); return true; }
+    if (!R.fichiers || !nacre) return false; auto va = [&](const wstring& d, const wstring& s = L"") { Fil(); r = FenetreFichiers(d, s); return true; };
+    if (n == L"explorer.exe" || n == L"explorer") { wstring a = SansGuillemets(args), k = Bas(a); if (a.empty()) return va(L"pc"); size_t p = k.find(L"/select,"); if (p != wstring::npos) { wstring f = SansGuillemets(a.substr(p + 8)); return Existe(f) ? va(DossierDe(f), f) : false; } for (auto o : { L"/e,", L"/root,", L"/n," }) if (k.rfind(o, 0) == 0) a = SansGuillemets(a.substr(wcslen(o))); int x; if (a.empty()) return va(L"pc"); return ChezNous(a, L"", x) ? (r = x, true) : false; }
+    if (b.find(L"microsoft.windows.explorer") != wstring::npos || b == L"shell:mycomputerfolder" || b.find(L"::{20d04fe0") != wstring::npos) return va(L"pc"); if (b == L"shell:recyclebinfolder" || b.find(L"::{645ff040") != wstring::npos) return va(L"corbeille");
+    if (b.rfind(L"shell:", 0) == 0 && b.find(L'\\') == wstring::npos) { PIDLIST_ABSOLUTE i = nullptr; wchar_t p[MAX_PATH]; bool ok = SUCCEEDED(SHParseDisplayName(c.c_str(), nullptr, &i, 0, nullptr)) && SHGetPathFromIDListW(i, p); ILFree(i); return ok ? va(p) : false; }
+    if (b.rfind(L"file:///", 0) == 0) { wchar_t p[2048]; DWORD t = 2048; if (SUCCEEDED(PathCreateFromUrlW(c.c_str(), p, &t, 0))) c = p; }
+    if (c.size() > 1 && (c[1] == L':' || c.rfind(L"\\\\", 0) == 0) && (GetFileAttributesW(c.c_str()) & (FILE_ATTRIBUTE_DIRECTORY | 0x80000000)) == FILE_ATTRIBUTE_DIRECTORY) return va(c); return false;
 }
 static int Ouvre(const wstring& cible, const wstring& args, const wchar_t* verbe = nullptr) {
-    wstring a = args, c = Equivalent(cible, a); SHELLEXECUTEINFOW s{ sizeof s }; s.fMask = SEE_MASK_FLAG_LOG_USAGE | SEE_MASK_NOASYNC; s.lpVerb = verbe; s.lpFile = c.c_str(); s.lpParameters = a.empty() ? nullptr : a.c_str(); s.nShow = SW_SHOWNORMAL; wstring d = Env(L"USERPROFILE"); if (c.size() < 3 || c[1] != L':') s.lpDirectory = d.c_str(); if (!ShellExecuteExW(&s)) { Journal(L"ouverture refusée (%u) : %s", GetLastError(), c.c_str()); return 1; } return 0; }
+    int r = 0; if (!verbe && ChezNous(cible, args, r)) return r; wstring a = args, c = cible; SHELLEXECUTEINFOW s{ sizeof s }; s.fMask = SEE_MASK_FLAG_LOG_USAGE | SEE_MASK_NOASYNC; s.lpVerb = verbe; s.lpFile = c.c_str(); s.lpParameters = a.empty() ? nullptr : a.c_str(); s.nShow = SW_SHOWNORMAL; wstring d = Env(L"USERPROFILE"); if (c.size() < 3 || c[1] != L':') s.lpDirectory = d.c_str(); if (!ShellExecuteExW(&s)) { Journal(L"ouverture refusée (%u) : %s", GetLastError(), c.c_str()); return 1; } return 0; }
 
 // -1 : ce n'est pas une tâche d'outil
 int OutilPrincipal(const vector<wstring>& a) {
@@ -171,8 +185,11 @@ int OutilPrincipal(const vector<wstring>& a) {
     if (q == L"--catalogue") return Catalogue(); if (q == L"--icones") { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); for (auto& s : ListeDe(arg(1), true)) UneIcone(s); return 0; }
     if (q == L"--fond") return Fond(arg(1), _wtoi(arg(2).c_str()), _wtoi(arg(3).c_str()), arg(4)); if (q == L"--ouvrir") { wstring s; for (size_t i = 3; i < a.size(); i++) if (a[i] != L"--essai") s += (s.empty() ? L"" : L" ") + a[i]; return Ouvre(arg(1), arg(2) == L"--args" ? s : L""); }
     if (q == L"--admin") return Ouvre(arg(1), L"", L"runas"); if (q == L"--executer") { wstring l = GetCommandLineW(); size_t p = l.find(L"--executer "); l = l.substr(p + 11); size_t e = l.rfind(L" --essai"); if (e != wstring::npos) l.resize(e); wchar_t b[2048]; wcsncpy_s(b, l.c_str(), _TRUNCATE); if (Existe(l)) return Ouvre(l, L""); wstring r = PathGetArgsW(b); PathRemoveArgsW(b); PathUnquoteSpacesW(b); return Ouvre(b, r); }
+    if (q == L"--fichiers") { Fil(); return FenetreFichiers(arg(1), arg(2)); } if (q == L"--reprendre") return Reprendre((HWND)_wcstoui64(arg(1).c_str(), nullptr, 10)); if (q == L"--proprietes") return Proprietes(arg(1));
+    if (q == L"--effacer") return Operation(3, ListeDe(arg(1), true), L""); if (q == L"--extraire") return Operation(4, { arg(1) }, arg(2)); if (q == L"--compresser") return Operation(5, ListeDe(arg(1), true), arg(2));
+    if (q == L"--montrer" && R.fichiers) { Fil(); return FenetreFichiers(DossierDe(arg(1)), arg(1)); }
     if (q == L"--montrer") { PIDLIST_ABSOLUTE p = ILCreateFromPathW(arg(1).c_str()); HRESULT h = p ? SHOpenFolderAndSelectItems(p, 0, nullptr, 0) : E_FAIL; if (FAILED(h)) return Ouvre(DossierDe(arg(1)), L""); ILFree(p); return 0; }
-    if (q == L"--menu") return Menu(ListeDe(arg(1), true), _wtoi(arg(2).c_str()), _wtoi(arg(3).c_str())); if (q == L"--coller") return Coller(); if (q == L"--copier") return Copier(ListeDe(arg(1), true)); if (q == L"--jeter") return Operer(ListeDe(arg(1), true), L"", 2); if (q == L"--deposer") return Operer(ListeDe(arg(2), true), arg(3), arg(1) == L"copier" ? 0 : 1);
+    if (q == L"--menu") return Menu(ListeDe(arg(1), true), _wtoi(arg(2).c_str()), _wtoi(arg(3).c_str()), (HWND)_wcstoui64(arg(4).c_str(), nullptr, 10)); if (q == L"--coller") return Coller(); if (q == L"--copier") { CopierFichiers(ListeDe(arg(1), true), false); return 0; } if (q == L"--jeter") return Operation(2, ListeDe(arg(1), true), L""); if (q == L"--deposer") return Operation(arg(1) == L"copier" ? 0 : 1, ListeDe(arg(2), true), arg(3));
     if (q == L"--capture") return Capture(); if (q == L"--demarrages") return Demarrages_(); if (q == L"--alim") return Alim(arg(1));
     if (q == L"--apps") { const wchar_t* k = L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"; DWORD c = arg(1) == L"claires"; RegEcrire(HKEY_CURRENT_USER, k, L"AppsUseLightTheme", c); RegEcrire(HKEY_CURRENT_USER, k, L"SystemUsesLightTheme", c); DWORD_PTR r; SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 300, &r); return 0; }
     return -1;

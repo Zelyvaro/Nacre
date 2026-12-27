@@ -38,8 +38,9 @@ void VoletBasculer(int x = -1);
 void CalendrierBasculer(int x = -1);
 void PlateauBasculer(int x);
 void FermerPanneaux(Surface* sauf = nullptr);
-struct Entree { const char* icone; wstring texte; Fn action; bool rouge = false; };   // texte vide : séparation
+struct Entree { const char* icone; wstring texte; Fn action; bool rouge = false; wstring touche = L""; bool gris = false, coche = false; ComPtr<ID2D1Bitmap> img = {}; std::function<vector<Entree>()> sous = {}; };   // texte vide : séparation
 void MenuPetit(int x, int y, vector<Entree> e);  // s'ouvre au-dessus du point si besoin
+Surface* MenuPetitSurface();
 void Apercu(const Groupe& g, int cx, int haut);  // miniatures d'un groupe
 void ApercuFermer(bool vite = false);
 void Pastille(const char* icone, const wstring& texte, float niveau);  // volume
@@ -92,6 +93,18 @@ void BureauRelire();
 void MajDebut();
 extern wstring g_majPrete;                       // version téléchargée, prête à poser
 void MajPoser();
+
+// ── Habillage de Windows : cadres des fenêtres, couleur d'accent, curseurs, dossiers ouverts par les autres apps ──
+void HabillageDebut();
+void HabillageSuivre();                          // fenêtres apparues ou passées devant
+void HabillageRefaire();                         // thème changé
+void HabillageRendre();                          // tout remettre comme avant
+
+// ── Presse-papiers et emojis ──
+void PresseDebut(HWND h);
+void PresseNoter();                              // le contenu du presse-papiers a changé
+void PresseBasculer();
+void EmojisBasculer();
 
 // ── Général ──
 extern HWND g_noyau;

@@ -65,9 +65,10 @@ bool BasculerVersNacre() {
     CloseHandle(p.hThread); CloseHandle(p.hProcess); for (int i = 0; i < 100 && !EnMarche(); i++) Sleep(100); return EnMarche();
 }
 bool ArreterInterface(int code) { HWND n = Noyau(); if (!n) return true; DWORD pid; GetWindowThreadProcessId(n, &pid); HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, pid); PostMessageW(n, WM_APP + 20, code, 0); bool ok = h && WaitForSingleObject(h, 6000) == WAIT_OBJECT_0; if (h) CloseHandle(h); return ok; }
+void HabillageRendre();
 void BasculerVersWindows() {
     // Lancé alors que Nacre est inscrit comme shell, explorer.exe n'ouvrirait qu'un dossier : on retire d'abord l'inscription.
-    bool remettre = false; wstring av; if (EstShell()) { av = RegLire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); remettre = true; RegEffacer(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); } ArreterInterface(SORTIE_WINDOWS); LibererRaccourcis(); Sleep(300);
+    bool remettre = false; wstring av; if (EstShell()) { av = RegLire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); remettre = true; RegEffacer(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); } ArreterInterface(SORTIE_WINDOWS); HabillageRendre(); LibererRaccourcis(); Sleep(300);
     wchar_t w[MAX_PATH]; GetWindowsDirectoryW(w, MAX_PATH); wstring l = wstring(w) + L"\\explorer.exe"; STARTUPINFOW s{ sizeof s }; PROCESS_INFORMATION p{}; if (CreateProcessW(l.c_str(), nullptr, nullptr, nullptr, FALSE, CREATE_BREAKAWAY_FROM_JOB, nullptr, nullptr, &s, &p) || CreateProcessW(l.c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s, &p)) { CloseHandle(p.hThread); CloseHandle(p.hProcess); }
     for (int i = 0; i < 100 && !FindWindowW(L"Shell_TrayWnd", nullptr); i++) Sleep(100); Sleep(1500); if (remettre) RegEcrire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell", av);
     // Parure a été fermé à la bascule : l'explorateur ne relance rien en cours de session, on le fait pour lui
@@ -75,7 +76,7 @@ void BasculerVersWindows() {
     if (!pa.empty() && !la) { STARTUPINFOW s2{ sizeof s2 }; PROCESS_INFORMATION p2{}; if (CreateProcessW(nullptr, pa.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s2, &p2)) { CloseHandle(p2.hThread); CloseHandle(p2.hProcess); } }
 }
 void EffacerNacre(bool donnees) {
-    PoserShell(false); if (EnMarche()) BasculerVersWindows(); PoserShell(false); DeleteFileW(MenuDem().c_str()); RegDeleteTreeW(HKEY_CURRENT_USER, CLE_RETRAIT); RegDeleteTreeW(HKEY_CURRENT_USER, CLE_NACRE);
+    PoserShell(false); if (EnMarche()) BasculerVersWindows(); HabillageRendre(); PoserShell(false); DeleteFileW(MenuDem().c_str()); RegDeleteTreeW(HKEY_CURRENT_USER, CLE_RETRAIT); RegDeleteTreeW(HKEY_CURRENT_USER, CLE_NACRE);
     // l'exe en cours ne peut pas s'effacer lui-même : cmd le fait juste après
     wstring c = L"cmd.exe /d /c ping -n 4 127.0.0.1 >nul & rd /s /q \"" + DossierPose() + L"\""; if (donnees) c += L" & rd /s /q \"" + Donnees() + L"\""; wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); STARTUPINFOW s{ sizeof s }; PROCESS_INFORMATION p{}; if (CreateProcessW(nullptr, c.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, t, &s, &p)) { CloseHandle(p.hThread); CloseHandle(p.hProcess); }
 }

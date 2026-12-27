@@ -1,29 +1,9 @@
 // Panneaux : centre de contrôle, calendrier, icônes de notification, petit menu, aperçus, volume, avis, Alt + Tab.
-#include "interface.h"
+#include "panneau.h"
 
-Surface* MenuSurface();
 void ApercuEtat(bool);
 vector<UnAvis> g_avis;
-static vector<Surface*> g_panneaux;
-static constexpr float MG = 26;
-
-struct Volet : Surface {                         // base : se ferme quand on clique ailleurs
-    double ferme = 0; Moniteur m;
-    Volet() { g_panneaux.push_back(this); }
-    void Perdu() override { Cacher(); }
-    void Ferme() override { ferme = Maintenant(); BarresRedessiner(); }
-    void Touche(UINT k) override { if (k == VK_ESCAPE) Cacher(); }
-    // posé au-dessus de la barre, centré sur cx, sans sortir de l'écran
-    void Poser(int cx, float w, float ht) {
-        POINT p{ cx, 0 }; GetCursorPos(&p); if (cx >= 0 || g_essai) p.x = cx; m = MoniteurDe(p); ech = m.ech;
-        if (cx == -1) cx = m.r.right;
-        RECT a = AncreMenu(m); int lw = (int)((w + 2 * MG) * ech), lh = (int)((ht + 2 * MG) * ech), b = (int)((MG - 8) * ech);
-        int x = std::clamp(cx - lw / 2, (int)m.r.left - b, std::max((int)m.r.left - b, (int)m.r.right - lw + b));
-        Placer(x, a.bottom - lh + (int)((MG - 4) * ech), lw, lh);
-    }
-    bool Rouvrir() const { return Maintenant() - ferme > .25; }   // le clic qui ferme ne rouvre pas
-};
-template <class V> V* Unique() { static V* v = nullptr; if (!v) { v = new V; v->Creer(WS_EX_TOOLWINDOW); } return v; }
+vector<Surface*> g_panneaux;
 
 void FermerPanneaux(Surface* sauf) {
     for (auto p : g_panneaux) if (p != sauf) p->Cacher();
@@ -37,29 +17,44 @@ bool PanneauOuvert() {
 
 // ── Petit menu ──
 struct MenuP : Volet {
-    vector<Entree> e; int px = 0, py = 0; float w = 250;
+    vector<Entree> e; vector<vector<Entree>> pile; int px = 0, py = 0, cur = -1; float w = 250, defile = 0, tout = 0; const wchar_t* Nom() override { return L"Petit menu Nacre"; }
     void Perdu() override { Cacher(); if (MenuSurface() && MenuSurface()->visible && GetForegroundWindow() != MenuSurface()->h) Plus_tard(60, [] { if (MenuSurface()->visible && !MenuSurface()->active && !PanneauAutre()) MenuSurface()->Cacher(); }); }
     static bool PanneauAutre() { for (auto p : g_panneaux) if (p->visible) return true; return false; }
-    void Go() {
-        float ht = 14; for (auto& x : e) ht += x.texte.empty() ? 11.f : 38.f;
-        POINT p{ px, py }; m = MoniteurDe(p); ech = m.ech;
-        int lw = (int)((w + 2 * MG) * ech), lh = (int)((ht + 2 * MG) * ech), g = (int)(MG * ech);
-        int x = std::min(px, (int)m.r.right - lw + 2 * g - 8) - g; x = std::max(x, (int)m.r.left - g + 8);
-        int y = py + lh - 2 * g > m.r.bottom - 8 ? py - lh + g : py - g;
-        Placer(x, y, lw, lh); anims.clear(); Montrer(!g_essai);
+    void Mesurer() {
+        Toile g{ nullptr }; w = 210; tout = 14; bool im = false; (void)im;
+        for (auto& x : e) { tout += x.texte.empty() ? 11.f : 36.f; w = std::max(w, 42 + g.Largeur(x.texte, 13.5f, 500) + (x.touche.empty() ? 0 : 28 + g.Largeur(x.touche, 12, 500)) + (x.sous ? 26 : 0) + 34); }
+        w = std::min(w, 440.f); POINT p{ px, py }; m = MoniteurDe(p); ech = m.ech; float ht = std::min(tout, (m.r.bottom - m.r.top) / ech - 40);
+        int lw = (int)((w + 2 * MG) * ech), lh = (int)((ht + 2 * MG) * ech), g2 = (int)(MG * ech);
+        int x = std::min(px, (int)m.r.right - lw + 2 * g2 - 8) - g2; x = std::max(x, (int)m.r.left - g2 + 8);
+        int y = py + lh - 2 * g2 > m.r.bottom - 8 ? py - lh + g2 : py - g2; y = std::max(y, (int)m.r.top - g2 + 8); defile = 0; cur = -1; Placer(x, y, lw, lh); anims.clear();
     }
+    void Go() { pile.clear(); Mesurer(); Montrer(!g_essai); }
+    void Entrer(int i) {
+        if (i < 0 || i >= (int)e.size() || e[i].gris || e[i].texte.empty()) return;
+        if (e[i].sous) { auto n = e[i].sous(); if (n.empty()) return; pile.push_back(e); n.insert(n.begin(), Entree{ "gauche", pile.back()[i].texte, [] {} }); e = std::move(n); Mesurer(); Rendre(); return; }
+        if (!pile.empty() && !i) { e = pile.back(); pile.pop_back(); Mesurer(); Rendre(); return; }
+        Fn f = e[i].action; Cacher(); if (f) f();
+    }
+    void Touche(UINT k) override {
+        int n = (int)e.size(); if (k == VK_ESCAPE) { if (pile.empty()) Cacher(); else Entrer(0); return; }
+        if (k == VK_DOWN || k == VK_UP) { for (int i = 0; i < n; i++) { cur = (cur + (k == VK_DOWN ? 1 : cur < 0 ? n : n - 1)) % n; if (!e[cur].texte.empty() && !e[cur].gris) break; } } else if (k == VK_RETURN || (k == VK_RIGHT && cur >= 0 && e[cur].sous)) Entrer(cur); else if (k == VK_LEFT && !pile.empty()) Entrer(0); Redessiner();
+    }
+    void Molette(float d) override { float v = Ha() - 2 * MG; defile = std::clamp(defile - d * 72, 0.f, std::max(0.f, tout - v)); Redessiner(); }
     void Peindre(Toile& g) override {
-        Rf p{ MG, MG, L() - MG, Ha() - MG }; g.Panneau(p, 17); float y = p.top + 7; int i = 0;
+        Rf p{ MG, MG, L() - MG, Ha() - MG }; g.Panneau(p, 17); g.Decouper({ p.left, p.top + 4, p.right, p.bottom - 4 }); float y = p.top + 7 - defile; int i = 0;
         for (auto& x : e) {
             i++; if (x.texte.empty()) { g.Plein({ p.left + 14, y + 5, p.right - 14, y + 6 }, 0, T.trait); y += 11; continue; }
-            Rf r{ p.left + 7, y, p.right - 7, y + 38 }; g.Plein(r, 11, Fondu(T.plein, Sur(i)));
-            Coul c = x.rouge ? T.rouge : T.texte; if (x.icone) g.Icone(x.icone, r.left + 21, y + 19, 17, c);
-            g.Texte(x.texte, { r.left + 42, y, r.right - 10, y + 38 }, 13.5f, 500, c);
-            Fn f = x.action; Ajouter(i, r, [this, f] { Cacher(); if (f) f(); }); y += 38;
-        }
+            Rf r{ p.left + 7, y, p.right - 7, y + 36 }; bool la = y > p.top - 30 && y < p.bottom; if (la) {
+                if (!x.gris) g.Plein(r, 11, Fondu(T.plein, std::max(Sur(i), cur == i - 1 ? 1.f : 0.f))); Coul c = x.rouge ? T.rouge : T.texte; if (x.gris) c = Fondu(T.doux, .6f); else if (!pile.empty() && i == 1) c = T.doux;
+                if (x.img) g.ImageDans(x.img.Get(), Boite(r.left + 13, y + 10, 16, 16), x.gris ? .4f : 1); else if (x.coche) g.Icone("verif", r.left + 21, y + 18, 16, T.acc[1], 2.2f); else if (x.icone) g.Icone(x.icone, r.left + 21, y + 18, 16.5f, c);
+                g.Texte(x.texte, { r.left + 42, y, r.right - 10, y + 36 }, 13.5f, 500, c); if (!x.touche.empty()) g.Texte(x.touche, { r.left + 42, y, r.right - 12, y + 36 }, 12, 500, T.doux, Droite); if (x.sous) g.Icone("droite", r.right - 14, y + 18, 13, T.doux);
+                int k = i - 1; if (!x.gris) Ajouter(i, r, [this, k] { Entrer(k); });
+            } y += 36;
+        } g.FinDecouper();
     }
 };
 void MenuPetit(int x, int y, vector<Entree> e) { auto v = Unique<MenuP>(); v->e = std::move(e); v->px = x; v->py = y; v->Go(); }
+Surface* MenuPetitSurface() { return Unique<MenuP>(); }
 
 void Alim(int q) {
     FermerPanneaux();
@@ -111,7 +106,7 @@ struct Controle : Volet {
         if (!sons.empty()) {
             y += 14; g.Texte(L"Par app", Boite(x + 4, y - 2, w, 20), 12.5f, 600, T.doux); y += 20; int i = 0;
             for (auto& s : sons) {
-                if (auto b = IconeDe(Bas(s.exe))) g.Image(b, Boite(x + 5, y + 10, 24, 24)); else g.Icone("appli", x + 17, y + 22, 20, T.doux);
+                if (g.App(Bas(s.exe), Boite(x + 5, y + 10, 24, 24))) {} else g.Icone("appli", x + 17, y + 22, 20, T.doux);
                 g.Texte(s.nom, Boite(x + 40, y, 112, 44), 13, 500, T.texte); DWORD pid = s.pid; SonApp* q = &s;
                 Curseur(g, 20 + i++, { x + 164, y + 4, x + w - 10, y + 40 }, s.vol, [pid, q](float n) { q->vol = n; SonAppMettre(pid, n); }, false); y += 44;
             }
@@ -147,7 +142,7 @@ struct Calendrier : Volet {
             for (auto& a : g_avis) {
                 float yy = y + i * 78 - defil; int id = 100 + i++; if (yy > y + vis || yy < y - 78) continue;
                 Rf r = Boite(x, yy, w, 70); g.Plein(r, 16, T.carte); g.Plein(r, 16, Fondu(T.plein, Sur(id))); g.Contour(r, 16, T.trait);
-                if (auto bm = IconeDe(a.source)) g.Image(bm, Boite(x + 14, yy + 19, 32, 32)); else g.Icone("cloche", x + 30, yy + 35, 20, T.doux);
+                if (g.App(a.source, Boite(x + 14, yy + 19, 32, 32))) {} else g.Icone("cloche", x + 30, yy + 35, 20, T.doux);
                 g.Texte(a.titre, { x + 58, yy + 9, x + w - 54, yy + 33 }, 13.5f, 600, T.texte); g.Texte(a.texte.empty() ? a.app : a.texte, { x + 58, yy + 33, x + w - 14, yy + 58 }, 12.5f, 400, T.doux);
                 g.Texte(a.quand, { x + w - 60, yy + 9, x + w - 13, yy + 33 }, 11.5f, 400, T.doux, Droite);
                 UnAvis q = a; Ajouter(id, r, [this, q] { AvisRetirer(q.id); if (q.source.rfind(L"app:", 0) == 0) LancerApp(q.source.substr(4)); Cacher(); }, [this, q] { AvisRetirer(q.id); Redessiner(); });
@@ -217,7 +212,7 @@ struct ApercuV : Surface {
         if (q.fen.empty()) { g.Texte(q.nom, p, 13, 500, T.texte, Centre); return; }
         for (int i = 0; i < (int)q.fen.size(); i++) {
             Rf r = Boite(p.left + 6 + i * CW, p.top + 6, CW, CH); HWND w = q.fen[i].h; g.Plein({ r.left + 2, r.top, r.right - 2, r.bottom }, 15, Fondu(T.plein, std::max(Sur(1 + i), Sur(100 + i))));
-            if (auto b = IconeDe(q.source)) g.Image(b, Boite(r.left + 13, r.top + 11, 17, 17)); g.Texte(q.fen[i].titre, { r.left + 38, r.top + 4, r.right - 38, r.top + 35 }, 12.5f, 500, T.texte);
+            if (g.App(q.source, Boite(r.left + 13, r.top + 11, 17, 17))) {} g.Texte(q.fen[i].titre, { r.left + 38, r.top + 4, r.right - 38, r.top + 35 }, 12.5f, 500, T.texte);
             Ajouter(1 + i, r, [this, w] { Cacher(); Activer(w); });
             Rf c = Boite(r.right - 36, r.top + 6, 28, 28); g.Plein(c, 9, Fondu(T.rouge, Sur(100 + i) * .9f)); g.Icone("croix", c.left + 14, c.top + 14, 13, Entre(T.doux, C(0xFFFFFF), Sur(100 + i)), 2.2f);
             Ajouter(100 + i, c, [this, w] { PostMessageW(w, WM_SYSCOMMAND, SC_CLOSE, 0); Cacher(); });
@@ -252,7 +247,7 @@ struct AvisV : Surface {
     void Bientot(int ms) { int j = ++jeton; Plus_tard(ms, [this, j] { if (jeton == j && !dedans) Cacher(); }); }
     void Peindre(Toile& g) override {
         Rf p{ MG, MG, L() - MG, Ha() - MG }; g.Panneau(p, 20); g.Plein(p, 20, Fondu(T.plein, Sur(1) * .5f));
-        if (auto b = IconeDe(source)) g.Image(b, Boite(p.left + 18, p.top + 22, 38, 38)); else g.Icone("cloche", p.left + 37, p.top + 41, 25, T.texte);
+        if (g.App(source, Boite(p.left + 18, p.top + 22, 38, 38))) {} else g.Icone("cloche", p.left + 37, p.top + 41, 25, T.texte);
         g.Texte(titre, { p.left + 72, p.top + 13, p.right - 42, p.top + 37 }, 14.5f, 600, T.texte); g.Texte(texte.empty() ? app : texte, { p.left + 72, p.top + 37, p.right - 18, p.bottom - 10 }, 13, 400, T.doux, Gauche, true);
         Ajouter(1, p, [this] { Cacher(); if (clic) clic(); }); Rf c = Boite(p.right - 38, p.top + 10, 28, 28); g.Plein(c, 9, Fondu(T.plein, Sur(2))); g.Icone("croix", c.left + 14, c.top + 14, 13, T.doux, 2.2f); Ajouter(2, c, [this] { Cacher(); });
     }
@@ -289,7 +284,7 @@ struct BasculeV : Surface {
         Rf p{ MG, MG, L() - MG, Ha() - MG }; g.Panneau(p, 26);
         for (int i = 0; i < (int)f.size(); i++) {
             Rf r = Boite(p.left + 12 + (i % col) * CW, p.top + 12 + (i / col) * CH, CW, CH); Rf z{ r.left + 3, r.top + 3, r.right - 3, r.bottom - 3 }; float s = Anim(500 + i, i == k ? 1.f : 0.f, 26);
-            g.Plein(z, 18, Fondu(T.plein, std::max(s, Sur(1 + i) * .6f))); g.NacreContour(z, 18, s, 2); if (auto b = IconeDe(f[i].cle)) g.Image(b, Boite(r.left + 16, r.top + 13, 19, 19));
+            g.Plein(z, 18, Fondu(T.plein, std::max(s, Sur(1 + i) * .6f))); g.NacreContour(z, 18, s, 2); if (g.App(f[i].cle, Boite(r.left + 16, r.top + 13, 19, 19))) {}
             g.Texte(f[i].titre, { r.left + 44, r.top + 6, r.right - 14, r.top + 39 }, 13, 550, T.texte); Ajouter(1 + i, r, [this, i] { k = i; Choisir(); });
         }
     }

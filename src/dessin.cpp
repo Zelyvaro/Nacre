@@ -98,17 +98,27 @@ static const Trace TRACES[] = {
     { "appli", "M12 3l8 4.500v9L12 21l-8-4.500v-9z M4 7.500l8 4.500 8-4.500 M12 12v9" },
     { "coller", "M9 4H6v17h12V4h-3 M9 3h6v4H9z" },
     { "trier", "M4 7h16 M7 12h10 M10 17h4" },
+    { "copier", "M9 9h11v11H9z M5 15H4V4h11v1" }, { "couper", "M6 4l12 13 M18 4L6 17 M5 17a2.500 2.500 0 1 0 0 5a2.500 2.500 0 0 0 0-5z M19 17a2.500 2.500 0 1 0 0 5a2.500 2.500 0 0 0 0-5z" },
+    { "crayon", "M4 20l1-4L16 5l3 3L8 19z M14 7l3 3" }, { "liste", "M8 6h12 M8 12h12 M8 18h12 M4 6v.01 M4 12v.01 M4 18v.01" },
+    { "moins", "M6 12h12" }, { "carre", "M6 6h12v12H6z" }, { "carres", "M5 9h10v10H5z M9 9V5h10v10h-4" },
+    { "video", "M3 6h12v12H3z M15 10.500l6-3.500v10l-6-3.500" }, { "musique", "M9 18V6l10-2v12 M6.500 15.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 0 0 0-5z M16.500 13.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 0 0 0-5z" },
+    { "document", "M6 3h8l5 5v13H6z M14 3v5h5 M9 13h7 M9 17h5" }, { "disque", "M4 13l3-8h10l3 8v6H4z M4 13h16 M16 16v.01" },
+    { "souris", "M12 3a6 6 0 0 0-6 6v6a6 6 0 0 0 12 0V9a6 6 0 0 0-6-6z M12 7v3" }, { "bluetooth", "M7 7.500l10 9L12 21V3l5 4.500-10 9" },
+    { "horloge", "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 7v5l3.500 2" }, { "eclair", "M13 3L5 14h6l-1 7 8-11h-6z" },
+    { "sourire", "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M8.500 14.500a4.200 4.200 0 0 0 7 0 M9 9.500v.01 M15 9.500v.01" }, { "maison", "M4 11l8-7 8 7 M6 9.500V20h12V9.500 M10 20v-6h4v6" },
+    { "zip", "M5 3h14v18H5z M12 3v2 M12 7v2 M12 11v2 M10.500 15h3v3h-3z" }, { "lien", "M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.700-5.700L12 7 M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.700 5.700L12 17" },
+    { "curseur", "M5 3l14 7.500-6 2-2.500 6z" }, { "demarrage", "M12 3c4 2.500 5 7 4 12H8C7 10 8 5.500 12 3z M8 12l-3 4v3l3-2 M16 12l3 4v3l-3-2 M12 18v3 M12 9v.01" }, { "puce", "M7 7h10v10H7z M10 3v4 M14 3v4 M10 17v4 M14 17v4 M3 10h4 M3 14h4 M17 10h4 M17 14h4" },
 };
 
 // Lecteur de tracés SVG : M L H V C S A Z, en majuscules et minuscules.
-static ComPtr<ID2D1PathGeometry> Lire(const char* d) {
+static ComPtr<ID2D1PathGeometry> Lire(const char* d, bool plein = false) {
     ComPtr<ID2D1PathGeometry> g; ComPtr<ID2D1GeometrySink> s;
     g_d2d->CreatePathGeometry(&g); g->Open(&s);
     float x = 0, y = 0, dx = 0, dy = 0, cx = 0, cy = 0; char k = 'M'; bool ouvert = false;
     auto blanc = [&] { while (*d == ' ' || *d == ',') d++; };
     auto num = [&] { blanc(); char* f; float v = strtof(d, &f); if (f == d) f++; d = f; return v; };
     auto drapeau = [&] { blanc(); return *d++ == '1'; };
-    auto debut = [&] { if (!ouvert) { s->BeginFigure({ x, y }, D2D1_FIGURE_BEGIN_HOLLOW); dx = x; dy = y; ouvert = true; } };
+    auto debut = [&] { if (!ouvert) { s->BeginFigure({ x, y }, plein ? D2D1_FIGURE_BEGIN_FILLED : D2D1_FIGURE_BEGIN_HOLLOW); dx = x; dy = y; ouvert = true; } };
     for (;;) {
         blanc(); if (!*d) break;
         if (isalpha((unsigned char)*d)) k = *d++;
@@ -186,7 +196,7 @@ void Toile::Panneau(Rf r, float ray) {
 static ComPtr<IDWriteTextLayout> Mise(const wstring& s, float w, float h, float t, int p, bool lignes) {
     static std::map<int, ComPtr<IDWriteTextFormat>> fs;
     auto& f = fs[(int)(t * 10) * 10 + p / 100];
-    if (!f) g_dw->CreateTextFormat(g_police.c_str(), nullptr, (DWRITE_FONT_WEIGHT)p, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, t, L"fr-FR", &f);
+    if (!f) g_dw->CreateTextFormat(p ? g_police.c_str() : L"Segoe UI Emoji", nullptr, (DWRITE_FONT_WEIGHT)(p ? p : 400), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, t, L"fr-FR", &f);
     ComPtr<IDWriteTextLayout> l;
     g_dw->CreateTextLayout(s.c_str(), (UINT32)s.size(), f.Get(), std::max(0.f, w), std::max(0.f, h), &l);
     if (!l) return l;
@@ -203,7 +213,7 @@ void Toile::Texte(const wstring& s, Rf r, float t, int p, Coul c, Alig a, bool l
     if (!l) return;
     l->SetTextAlignment(a == Centre ? DWRITE_TEXT_ALIGNMENT_CENTER : a == Droite ? DWRITE_TEXT_ALIGNMENT_TRAILING : DWRITE_TEXT_ALIGNMENT_LEADING);
     l->SetParagraphAlignment(lignes ? DWRITE_PARAGRAPH_ALIGNMENT_NEAR : DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-    rt->DrawTextLayout({ r.left, r.top }, l.Get(), Pin(c), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    rt->DrawTextLayout({ r.left, r.top }, l.Get(), Pin(c), (D2D1_DRAW_TEXT_OPTIONS)(D2D1_DRAW_TEXT_OPTIONS_CLIP | 4 /* emojis en couleur */));
 }
 float Toile::Largeur(const wstring& s, float t, int p) {
     auto l = Mise(s, 9999, 99, t, p, false); DWRITE_TEXT_METRICS m{}; if (l) l->GetMetrics(&m); return ceilf(m.widthIncludingTrailingWhitespace);
@@ -248,6 +258,57 @@ void Toile::Symbole(float cx, float cy, float t, float a, float ph) {
         rt->FillEllipse({ { x, y }, r, r }, b.Get());
     }
 }
+static ID2D1StrokeStyle* Rond() { static ComPtr<ID2D1StrokeStyle> st; if (!st) g_d2d->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND), nullptr, 0, &st); return st.Get(); }
+void Toile::Forme(const char* d, float x, float y, float k, Coul bord, float ep, float an) {
+    auto p = Lire(d, true); D2D1_MATRIX_3X2_F m; rt->GetTransform(&m); rt->SetTransform(D2D1::Matrix3x2F::Rotation(an, { 16, 16 }) * D2D1::Matrix3x2F::Scale(k, k) * D2D1::Matrix3x2F::Translation(x, y) * m);
+    auto b = Degrade({ 4, 2, 27, 28 }, 1); rt->DrawGeometry(p.Get(), Pin(bord), ep, Rond()); rt->FillGeometry(p.Get(), b.Get()); rt->SetTransform(m);
+}
+void Toile::Trait(const char* d, float x, float y, float k, Coul c, float ep) {
+    auto p = Lire(d); D2D1_MATRIX_3X2_F m; rt->GetTransform(&m); rt->SetTransform(D2D1::Matrix3x2F::Scale(k, k) * D2D1::Matrix3x2F::Translation(x, y) * m);
+    if (c.a > 0) rt->DrawGeometry(p.Get(), Pin(c), ep, Rond()); else { auto b = Degrade({ 5, 5, 27, 27 }, 1); rt->DrawGeometry(p.Get(), b.Get(), ep, Rond()); } rt->SetTransform(m);
+}
+
+// ── Icônes Nacre ──
+void Toile::ImageDans(ID2D1Bitmap* b, Rf r, float a, float ray) {
+    if (!b) return; auto t = b->GetSize(); float k = std::min({ (r.right - r.left) / t.width, (r.bottom - r.top) / t.height, 1.6f }), w = t.width * k, h = t.height * k;
+    Rf q = Boite((r.left + r.right - w) / 2, (r.top + r.bottom - h) / 2, w, h);
+    if (ray <= 0) { Image(b, q, a); return; }
+    ComPtr<ID2D1BitmapBrush> p; rt->CreateBitmapBrush(b, D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR), &p);
+    p->SetTransform(D2D1::Matrix3x2F::Scale(k, k) * D2D1::Matrix3x2F::Translation(q.left, q.top)); p->SetOpacity(a); rt->FillRoundedRectangle({ q, ray, ray }, p.Get());
+}
+void Toile::Dossier(Rf r, const char* e, float a) {
+    float w = r.right - r.left, h = r.bottom - r.top, u = w / 48; if (h < w) u = h / 48; float x = (r.left + r.right) / 2 - 24 * u, y = (r.top + r.bottom) / 2 - 24 * u;
+    Coul nuit = C(0x0C0E13); Rf dos = Boite(x + 3 * u, y + 11 * u, 42 * u, 29 * u);
+    Coul s0 = T.acc[0], s1 = T.acc[1]; T.acc[0] = Entre(s0, nuit, .34f); T.acc[1] = Entre(s1, nuit, .34f); Coul s2 = T.acc[2], s3 = T.acc[3]; T.acc[2] = Entre(s2, nuit, .34f); T.acc[3] = Entre(s3, nuit, .34f);
+    Nacre(Boite(x + 3 * u, y + 7 * u, 19 * u, 14 * u), 4.5f * u, a); Nacre(dos, 5 * u, a); T.acc[0] = s0; T.acc[1] = s1; T.acc[2] = s2; T.acc[3] = s3;
+    Rf av = Boite(x + 3 * u, y + 16 * u, 42 * u, 25 * u); Nacre(av, 5 * u, a); Plein(Boite(x + 7 * u, y + 16 * u, 34 * u, std::max(1.f, 1.1f * u)), .5f * u, C(0xFFFFFF, .55f * a));
+    if (e) Icone(e, x + 24 * u, y + 28.5f * u, 15 * u, C(0x12131A, .62f * a), 2);
+}
+void Toile::Feuille(Rf r, const wstring& ext, float a) {
+    struct { const wchar_t* e; unsigned c; const char* i; } t[] = {
+        { L" jpg jpeg png gif bmp webp heic svg psd avif tif tiff ", 0xE88BB5, "image" }, { L" mp4 mkv avi mov webm wmv ", 0x8E7BF0, "video" }, { L" mp3 wav flac ogg m4a aac ", 0xF0A04B, "musique" },
+        { L" zip rar 7z tar gz scs cab iso ", 0xD9B23C, "zip" }, { L" pdf ", 0xEF5B5B, "document" }, { L" doc docx odt rtf ", 0x4C8DF0, "document" }, { L" xls xlsx csv ods ", 0x35B57C, "grille" }, { L" ppt pptx ", 0xF07A45, "ecran" },
+        { L" html htm url ", 0x37B4D8, "web" }, { L" js ts py lua cpp h c cs java json xml css bat cmd ps1 sh yml yaml rs go ini cfg toml ", 0x4FC3A1, "terminal" }, { L" exe msi dll sys ", 0x8A93AB, "appli" }, { L" ttf otf woff ", 0xA58BE8, "document" } };
+    unsigned c = 0x8A93AB; const char* i = "document"; for (auto& x : t) if (wcsstr(x.e, (L" " + ext + L" ").c_str())) { c = x.c; i = x.i; }
+    float w = r.right - r.left, h = r.bottom - r.top, u = std::min(w, h) / 48, x = (r.left + r.right) / 2 - 24 * u, y = (r.top + r.bottom) / 2 - 24 * u; Rf q = Boite(x + 8 * u, y + 4 * u, 32 * u, 40 * u);
+    Plein(q, 6 * u, T.clair ? C(0xFFFFFF, a) : C(0x232733, a)); Contour(q, 6 * u, T.clair ? C(0x14161E, .14f * a) : C(0xE8ECFF, .16f * a), std::max(1.f, .8f * u)); Coul k = C(c, a);
+    if (u < .7f) { Icone(i, x + 24 * u, y + 24 * u, 22 * u, k, 2.4f); return; }
+    Icone(i, x + 24 * u, y + 19 * u, 17 * u, k, 1.9f); if (!ext.empty() && ext.size() < 6) { wstring m; for (auto z : ext) m += (wchar_t)towupper(z); Plein(Boite(x + 11 * u, y + 31 * u, 26 * u, 9.5f * u), 3 * u, k); Texte(m, Boite(x + 11 * u, y + 31 * u, 26 * u, 9.5f * u), 7 * u, 750, C(0xFFFFFF, a), Centre); }
+}
+void Toile::Disque(Rf r, float a) {
+    float u = std::min(r.right - r.left, r.bottom - r.top) / 48, x = (r.left + r.right) / 2 - 24 * u, y = (r.top + r.bottom) / 2 - 24 * u; Rf q = Boite(x + 4 * u, y + 13 * u, 40 * u, 23 * u);
+    Plein(q, 6 * u, T.clair ? C(0xFFFFFF, a) : C(0x232733, a)); Contour(q, 6 * u, T.clair ? C(0x14161E, .16f * a) : C(0xE8ECFF, .18f * a), std::max(1.f, .8f * u)); Nacre(Boite(x + 9 * u, y + 28 * u, 22 * u, 3 * u), 1.5f * u, a); Plein(Boite(x + 35 * u, y + 27.500f * u, 4 * u, 4 * u), 2 * u, C(0x6FE3A8, a)); Plein(Boite(x + 9 * u, y + 19 * u, 30 * u, 1.5f * u), .7f * u, Fondu(T.doux, .35f * a));
+}
+const char* EmblemeDossier(const wstring& c);
+bool Toile::App(const wstring& s, Rf r, float a) {
+    float w = r.right - r.left, u = w / 48; auto tuile = [&](const char* i) { Rf q{ r.left + 3 * u, r.top + 3 * u, r.right - 3 * u, r.bottom - 3 * u }; Nacre(q, 11 * u, a); Icone(i, (r.left + r.right) / 2, (r.top + r.bottom) / 2, 25 * u, Fondu(T.surAccent, a), 1.9f); };
+    if (!_wcsicmp(s.c_str(), L"app:Microsoft.Windows.Explorer")) { Dossier(r, nullptr, a); return true; } if (s.rfind(L"app:windows.immersivecontrolpanel", 0) == 0) { tuile("reglages"); return true; } if (s.rfind(L"::{645FF040", 0) == 0) { tuile("corbeille"); return true; }
+    if (s.size() > 3 && s[1] == L':') {           // dossiers et documents : dessinés ; programmes, raccourcis et images : leur vraie icône
+        static std::unordered_map<wstring, int> vu; auto i = vu.find(s); if (i == vu.end()) { DWORD t = GetFileAttributesW(s.c_str()); size_t p = s.rfind(L'.'); wstring e = p == wstring::npos || s.find(L'\\', p) != wstring::npos ? L"" : Bas(s.substr(p + 1)); int k = t != INVALID_FILE_ATTRIBUTES && (t & FILE_ATTRIBUTE_DIRECTORY) ? 1 : 0; if (!k) { k = 2; for (auto x : { L"exe", L"lnk", L"url", L"ico", L"msi", L"scr", L"appref-ms" }) if (e == x) k = 3; } i = vu.emplace(s, k).first; }
+        if (i->second == 1) { Dossier(r, EmblemeDossier(s), a); return true; } if (i->second == 2) { size_t p = s.rfind(L'.'); Feuille(r, p == wstring::npos ? L"" : Bas(s.substr(p + 1)), a); return true; }
+    }
+    if (auto b = IconeDe(s)) { Image(b, r, a); return true; } return false;
+}
 void Toile::Decouper(Rf r) { rt->PushAxisAlignedClip(r, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); }
 void Toile::FinDecouper() { rt->PopAxisAlignedClip(); }
 
@@ -268,6 +329,14 @@ ComPtr<ID2D1Bitmap> BitmapDe(HICON ic) {
     vector<BYTE> px(l * h * 4);
     c->CopyPixels(nullptr, l * 4, (UINT)px.size(), px.data());
     return BitmapDe(px.data(), l, h);
+}
+
+bool PixelsDe(HBITMAP b, vector<uint32_t>& px, int& w, int& h) {
+    BITMAP bm; if (!b || !GetObjectW(b, sizeof bm, &bm)) return false; w = bm.bmWidth; h = abs(bm.bmHeight); if (w <= 0 || h <= 0 || w > 4096 || h > 4096) return false; px.resize((size_t)w * h);
+    BITMAPINFO bi{}; bi.bmiHeader = { sizeof(BITMAPINFOHEADER), w, -h, 1, 32 }; HDC dc = GetDC(nullptr); int n = GetDIBits(dc, b, 0, h, px.data(), &bi, DIB_RGB_COLORS); ReleaseDC(nullptr, dc); if (!n) return false;
+    bool al = false, brut = false; for (auto x : px) { uint32_t t = x >> 24; if (t) al = true; if (((x >> 16) & 255) > t + 2 || ((x >> 8) & 255) > t + 2 || (x & 255) > t + 2) brut = true; }
+    if (!al) for (auto& x : px) x |= 0xFF000000; else if (brut) for (auto& x : px) { uint32_t t = x >> 24; x = (t << 24) | ((((x >> 16) & 255) * t / 255) << 16) | ((((x >> 8) & 255) * t / 255) << 8) | ((x & 255) * t / 255); }
+    return true;
 }
 
 // Icônes : un fichier brut par source dans Nacre\icones. S'il manque, le processus outil le crée puis on redessine.
@@ -377,13 +446,18 @@ void Surface::Creer(DWORD ex) {
         WNDCLASSEXW c{ sizeof c }; c.style = CS_DBLCLKS; c.lpfnWndProc = Proc; c.hInstance = GetModuleHandleW(nullptr); c.lpszClassName = L"Nacre.Surface";
         c.hCursor = LoadCursorW(nullptr, IDC_ARROW); c.hIcon = LoadIconW(c.hInstance, MAKEINTRESOURCEW(1)); RegisterClassExW(&c); cl = true;
     }
+    if (cadre) {
+        topmost = false; h = CreateWindowExW(WS_EX_APPWINDOW | ex, L"Nacre.Surface", Nom(), WS_OVERLAPPEDWINDOW, 0, 0, 100, 100, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)this); g_surfaces.push_back(this); Habiller(h, true); SetWindowPos(h, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED); return;
+    }
     h = CreateWindowExW(WS_EX_LAYERED | (topmost ? WS_EX_TOPMOST : 0) | ex, L"Nacre.Surface", Nom(), WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
     SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)this);
     g_surfaces.push_back(this);
 }
-void Surface::Placer(int x, int y, int w, int ht) { X = x; Y = y; W = w; H = ht; propre = false; }
+void Surface::Placer(int x, int y, int w, int ht) { if (cadre && h) { SetWindowPos(h, nullptr, x, y, w, ht, SWP_NOZORDER | SWP_NOACTIVATE); return; } X = x; Y = y; W = w; H = ht; propre = false; }
 void Surface::Montrer(bool activer) {
     zones.clear(); survol = appui = 0; souris = { -9999, -9999 };
+    if (cadre) { alpha = 1; decal = 0; phase = 0; visible = true; ShowWindow(h, activer ? SW_SHOWNORMAL : SW_SHOWNOACTIVATE); Rendre(); if (activer) { SetForegroundWindow(h); SetFocus(h); } return; }
     alpha = 0; decal = 12; phase = 1; debut = Maintenant(); visible = true;
     Rendre();
     ShowWindow(h, activer ? SW_SHOW : SW_SHOWNOACTIVATE);
@@ -394,6 +468,7 @@ void Surface::Montrer(bool activer) {
 void Surface::Cacher(bool anime) {
     if (!visible) return;
     visible = false;
+    if (cadre) { KillTimer(h, 1); ShowWindow(h, SW_HIDE); Ferme(); return; }
     if (anime) { phase = 2; debut = Maintenant(); SetTimer(h, 1, 10, nullptr); }
     else { phase = 0; ShowWindow(h, SW_HIDE); KillTimer(h, 1); }
     Ferme();
@@ -412,7 +487,13 @@ float Surface::Anim(int k, float cible, float v) {
 }
 void Surface::Ajouter(int id, Rf r, Fn a, Fn b, Fn c) { zones.push_back({ id, r, std::move(a), std::move(b), std::move(c), {} }); }
 
+void Surface::Boutons(Toile& g, float d, float y, int id) {
+    struct { const char* i; Fn f; } b[] = { { "moins", [this] { ShowWindow(h, SW_MINIMIZE); } }, { h && IsZoomed(h) ? "carres" : "carre", [this] { ShowWindow(h, IsZoomed(h) ? SW_RESTORE : SW_MAXIMIZE); } }, { "croix", [this] { PostMessageW(h, WM_CLOSE, 0, 0); } } };
+    for (int i = 0; i < 3; i++) { Rf r = Boite(d - (3 - i) * 40, y, 36, 32); float s = Sur(id + i); g.Plein(r, 11, Fondu(i == 2 ? T.rouge : T.plein, s)); g.Icone(b[i].i, r.left + 18, y + 16, i == 1 ? 13.f : 15.f, Entre(T.doux, i == 2 ? C(0xFFFFFF) : T.texte, s), 1.9f); Ajouter(id + i, r, b[i].f); }
+}
+
 void Surface::Pousser(bool dessiner) {
+    if (cadre) { if (dessiner) { HDC d = GetDC(h); BitBlt(d, 0, 0, W, H, g_dc, 0, 0, SRCCOPY); ReleaseDC(h, d); } return; }
     POINT z{ 0, 0 }, p{ X, Y + (int)(decal * ech) }; SIZE t{ W, H };
     BLENDFUNCTION f{ AC_SRC_OVER, 0, (BYTE)(std::clamp(alpha, 0.f, 1.f) * 255), AC_SRC_ALPHA };
     if (dessiner) UpdateLayeredWindow(h, nullptr, &p, &t, g_dc, &z, 0, &f, ULW_ALPHA);
@@ -458,7 +539,22 @@ LRESULT CALLBACK Surface::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     bool fait = false; LRESULT r = s->Message(m, w, l, fait);
     if (fait) return r;
     float x = GET_X_LPARAM(l) / s->ech, y = GET_Y_LPARAM(l) / s->ech;
-    switch (m) {
+    if (s->cadre) switch (m) {
+    case WM_NCCALCSIZE: if (w) {                  // le contenu monte jusqu'en haut, les bords restent ceux du système (redimensionnement, ombre)
+        auto p = (NCCALCSIZE_PARAMS*)l; LONG haut = p->rgrc[0].top; DefWindowProcW(h, m, w, l); UINT d = GetDpiForWindow(h);
+        p->rgrc[0].top = haut + (IsZoomed(h) ? GetSystemMetricsForDpi(SM_CYSIZEFRAME, d) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, d) : 0); return 0; } break;
+    case WM_NCHITTEST: {
+        LRESULT r = DefWindowProcW(h, m, w, l); if (r != HTCLIENT) return r; POINT p{ GET_X_LPARAM(l), GET_Y_LPARAM(l) }; ScreenToClient(h, &p);
+        if (!IsZoomed(h) && p.y < 5 * s->ech) return HTTOP; float cx = p.x / s->ech, cy = p.y / s->ech; return !s->Sous(cx, cy) && s->Deplacable(cx, cy) ? HTCAPTION : HTCLIENT; }
+    case WM_SIZE: if (w != SIZE_MINIMIZED) { s->W = LOWORD(l); s->H = HIWORD(l); if (s->visible) s->Rendre(); } return 0;
+    case WM_PAINT: { PAINTSTRUCT p; BeginPaint(h, &p); EndPaint(h, &p); if (s->visible) s->Rendre(); return 0; }
+    case WM_ERASEBKGND: return 1;
+    case WM_NCACTIVATE: return DefWindowProcW(h, m, w, -1);
+    case WM_DPICHANGED: { s->ech = HIWORD(w) / 96.f; auto r = (RECT*)l; SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); return 0; }
+    case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = { (int)(s->minL * s->ech), (int)(s->minH * s->ech) }; return 0;
+    case WM_SYSCHAR: if (w != VK_SPACE) return 0; break;
+    case WM_ACTIVATE: Habiller(h, LOWORD(w) != WA_INACTIVE); s->Redessiner(); break;
+    }    switch (m) {
     case WM_TIMER:
         if (w == 1) s->Tick();
         else if (w == 2) { KillTimer(h, 2); bool repos = true; for (auto q : g_surfaces) if (!q->propre && q->visible) repos = false; if (repos) TamponRendre(); }
@@ -485,7 +581,8 @@ LRESULT CALLBACK Surface::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_RBUTTONUP: { auto z = s->Sous(x, y); if (z && z->droit) { auto f = z->droit; f(); } return 0; }
     case WM_MBUTTONUP: { auto z = s->Sous(x, y); if (z && z->milieu) { auto f = z->milieu; f(); } return 0; }
     case WM_MOUSEWHEEL: s->Molette(GET_WHEEL_DELTA_WPARAM(w) / 120.f); return 0;
-    case WM_KEYDOWN: case WM_SYSKEYDOWN: if (m == WM_SYSKEYDOWN && w != VK_F4) break; s->Touche((UINT)w); return 0;
+    case WM_KEYDOWN: case WM_SYSKEYDOWN: if (m == WM_SYSKEYDOWN && s->Raccourci((UINT)w)) return 0; if (m == WM_SYSKEYDOWN && (w != VK_F4 || s->cadre)) break; s->Touche((UINT)w); return 0;
+    case WM_XBUTTONUP: s->Raccourci(GET_XBUTTON_WPARAM(w) == XBUTTON1 ? VK_BROWSER_BACK : VK_BROWSER_FORWARD); return TRUE;
     case WM_CHAR: s->Car((wchar_t)w); return 0;
     case WM_MOVE: if (!s->phase) { s->X = (short)LOWORD(l); s->Y = (short)HIWORD(l); } return 0;
     case WM_ACTIVATE: s->active = LOWORD(w) != WA_INACTIVE; if (!s->active) s->Perdu(); return 0;
@@ -493,4 +590,35 @@ LRESULT CALLBACK Surface::Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_CLOSE: s->Cacher(); return 0;
     }
     return DefWindowProcW(h, m, w, l);
+}
+
+// ── Champ de texte ──
+void CopierTexte(const wstring& s) { for (int i = 0; i < 10; i++) { if (OpenClipboard(nullptr)) { EmptyClipboard(); HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (s.size() + 1) * 2); memcpy(GlobalLock(g), s.c_str(), (s.size() + 1) * 2); GlobalUnlock(g); SetClipboardData(CF_UNICODETEXT, g); CloseClipboard(); return; } Sleep(20); } }
+wstring TexteCopie() { wstring r; if (!OpenClipboard(nullptr)) return r; if (HANDLE g = GetClipboardData(CF_UNICODETEXT)) if (auto p = (const wchar_t*)GlobalLock(g)) { r = p; GlobalUnlock(g); } CloseClipboard(); return r; }
+void Champ::Oter() { int d = std::min(a, b), f = std::max(a, b); t.erase(d, f - d); a = b = d; }
+bool Champ::Touche(UINT k) {
+    bool maj = GetKeyState(VK_SHIFT) < 0, ctrl = GetKeyState(VK_CONTROL) < 0; int n = (int)t.size();
+    auto aller = [&](int p) { b = std::clamp(p, 0, n); if (!maj) a = b; return true; };
+    auto mot = [&](int s) { int p = b; while (p + (s < 0 ? -1 : 0) >= 0 && p + (s > 0 ? 0 : -1) < n && p + s >= 0 && p + s <= n) { p += s; if (p <= 0 || p >= n || (!iswalnum(t[p - (s < 0 ? 1 : 0)]))) break; } return p; };
+    switch (k) {
+    case VK_LEFT: return a != b && !maj ? (b = a = std::min(a, b), true) : aller(ctrl ? mot(-1) : b - 1);
+    case VK_RIGHT: return a != b && !maj ? (b = a = std::max(a, b), true) : aller(ctrl ? mot(1) : b + 1);
+    case VK_HOME: return aller(0); case VK_END: return aller(n);
+    case VK_BACK: if (a == b) a = ctrl ? mot(-1) : std::max(0, b - 1); Oter(); return true;
+    case VK_DELETE: if (a == b) a = ctrl ? mot(1) : std::min(n, b + 1); Oter(); return true;
+    }
+    if (!ctrl || GetKeyState(VK_MENU) < 0) return false;
+    if (k == 'A') { a = 0; b = n; return true; }
+    if ((k == 'C' || k == 'X') && a != b && !cache) { CopierTexte(t.substr(std::min(a, b), abs(a - b))); if (k == 'X') Oter(); return true; }
+    if (k == 'V') { wstring c = TexteCopie(); c.erase(std::remove_if(c.begin(), c.end(), [](wchar_t x) { return x < 32; }), c.end()); if (a != b) Oter(); t.insert(b, c); a = b = b + (int)c.size(); return true; }
+    return false;
+}
+bool Champ::Car(wchar_t c) { if (c < 32 || c == 127) return false; if (a != b) Oter(); t.insert(t.begin() + b, c); a = ++b; return true; }
+void Champ::Souris(float x, bool et) { Toile g{ nullptr }; wstring v = Vu(); int m = 0; float d = 1e9f; for (int i = 0; i <= (int)v.size(); i++) { float e = fabsf(g.Largeur(v.substr(0, i), ta, po) - dx - (x - r.left)); if (e < d) { d = e; m = i; } } b = m; if (!et) a = m; }
+void Champ::Peindre(Toile& g, Rf q, float taille, int poids, bool actif, const wstring& indice) {
+    r = q; ta = taille; po = poids; a = std::clamp(a, 0, (int)t.size()); b = std::clamp(b, 0, (int)t.size()); wstring v = Vu(); float w = q.right - q.left, c = g.Largeur(v.substr(0, b), taille, poids), cy = (q.top + q.bottom) / 2, ht = taille * .72f;
+    if (!actif) dx = 0; else { if (c - dx > w - 3) dx = c - w + 3; if (c - dx < 0) dx = c; }
+    g.Decouper(q); if (t.empty()) g.Texte(indice, q, taille, poids, T.doux);
+    if (actif && a != b) { float d = g.Largeur(v.substr(0, std::min(a, b)), taille, poids), f = g.Largeur(v.substr(0, std::max(a, b)), taille, poids); g.Plein({ q.left + d - dx, cy - ht, q.left + f - dx, cy + ht }, 4, Fondu(T.acc[1], .4f)); }
+    g.Texte(v, { q.left - dx, q.top, q.left - dx + std::max(w + dx, g.Largeur(v, taille, poids) + 4), q.bottom }, taille, poids, T.texte); if (actif) g.Nacre({ q.left + c - dx, cy - ht, q.left + c - dx + 1.8f, cy + ht }, 1); g.FinDecouper();
 }

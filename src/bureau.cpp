@@ -64,7 +64,7 @@ static void Dessiner(HDC dc, RECT z) {
     if (R.icones) for (int i = 0; i < (int)g_el.size(); i++) {
         auto& e = g_el[i]; RECT c = Case(e), x; if (!IntersectRect(&x, &c, &z)) continue; float k = g_mon[std::min((size_t)e.ecran, g_mon.size() - 1)].ech; rt->SetTransform(D2D1::Matrix3x2F::Scale(k, k) * D2D1::Matrix3x2F::Translation((float)(c.left - z.left), (float)(c.top - z.top)));
         if (e.sel) { g.Plein({ 3, 2, CL - 3, CH - 4 }, 14, C(0xFFFFFF, .16f)); g.Contour({ 3, 2, CL - 3, CH - 4 }, 14, C(0xFFFFFF, .22f)); } else if (i == g_vise) g.Plein({ 3, 2, CL - 3, CH - 4 }, 14, C(0xFFFFFF, .09f));
-        if (auto bm = IconeDe(e.source)) g.Image(bm, Boite(CL / 2 - 23, 11, 46, 46)); else g.Icone("appli", CL / 2, 34, 34, C(0xFFFFFF, .5f));
+        if (g.App(e.source, Boite(CL / 2 - 23, 11, 46, 46))) {} else g.Icone("appli", CL / 2, 34, 34, C(0xFFFFFF, .5f));
         for (auto o : { 1.f, 2.f }) g.Texte(e.nom, { 6, 61 + o, CL - 6, CH - 8 + o }, 12, 500, C(0, .45f), Centre, true); g.Texte(e.nom, { 6, 61, CL - 6, CH - 8 }, 12, 500, C(0xFFFFFF), Centre, true);
     }
     if (g_rect) { rt->SetTransform(D2D1::Matrix3x2F::Identity()); Rf q{ (float)std::min(g_a.x, g_b.x) - z.left, (float)std::min(g_a.y, g_b.y) - z.top, (float)std::max(g_a.x, g_b.x) - z.left, (float)std::max(g_a.y, g_b.y) - z.top }; g.Plein(q, 8, C(0xFFFFFF, .10f)); g.NacreContour(q, 8, .9f); }
