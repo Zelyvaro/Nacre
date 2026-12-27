@@ -130,6 +130,18 @@ $im = [Drawing.Bitmap]::new(1200, 700); $gr = [Drawing.Graphics]::FromImage($im)
 $l1 = @(Get-Content $ini -Encoding utf8 | Where-Object { $_ -notlike 'fond=*' -and $_ -notlike 'fondecran=*' }); ($l1 + "fond=$w\rouge.png") | Set-Content $ini -Encoding utf8NoBOM; [void][U]::PostMessageW([U]::FindWindowW('Nacre.Noyau', 'Nacre'), 0x8015, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 4; Touches 0x5B, 0x44; Start-Sleep 1; Image '35-fond'; Touches 0x5B, 0x44
 $bm = [Drawing.Bitmap]::new("$dos\35-fond.png"); $px = $bm.GetPixel(900, 500); $bm.Dispose(); Voir "image choisie en fond d'écran" ([math]::Abs($px.R - 200) -lt 6 -and [math]::Abs($px.G - 30) -lt 6) "$($px.R),$($px.G),$($px.B)"
 
+# ── Notifications ──
+@'
+[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
+foreach ($t in $args) { $x = New-Object Windows.Data.Xml.Dom.XmlDocument; $x.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$t</text><text>Corps</text></binding></visual><audio silent='true'/></toast>"); [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show((New-Object Windows.UI.Notifications.ToastNotification $x)) }
+'@ | Set-Content "$w\avis.ps1" -Encoding utf8BOM
+function Avis { Start-Process powershell.exe (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$w\avis.ps1") + $args) -Wait -WindowStyle Hidden; Start-Sleep 5 }
+function Calendrier($photo) { Touches 0x5B, 0x4E; [void](Attendre { Visible 'Nacre' } 3); Start-Sleep 1; Image $photo; $r = New-Object U+R; [void][U]::GetWindowRect([U]::FindWindowW('Nacre.Surface', 'Nacre'), [ref]$r); $r }
+$jr = "$env:LOCALAPPDATA\Nacre\journal.txt"; $r = Calendrier '36-sans-avis'; $vide = $r.B - $r.T; Touches 0x1B; Start-Sleep 1
+Avis 'Premiere' 'Deuxieme'; $r = Calendrier '37-avis'; Voir 'les notifications arrivent' (($r.B - $r.T) -gt $vide + 100) "$vide puis $($r.B - $r.T)"
+Clic ($r.Ri - 94) ($r.T + 56); Start-Sleep 2; Image '38-tout-efface'; Voir 'tout effacer vide la liste' (Select-String -Path $jr -Pattern 'notifications : \d+ effacées' -Quiet) "$((Select-String -Path $jr -Pattern 'notifications : ').Line | Select-Object -Last 1)"; Touches 0x1B; Start-Sleep 2
+$r = Calendrier '39-rouvert'; Voir 'rien ne revient à la réouverture' (($r.B - $r.T) -eq $vide) "$($r.B - $r.T)"; Touches 0x1B; Avis 'Troisieme'; $r = Calendrier '40-nouvelle'; Voir 'seule la nouvelle est là' (($r.B - $r.T) -eq $vide + 124) "$($r.B - $r.T)"; Touches 0x1B; Start-Sleep 1
+
 # ── Pannes ──
 $i = { $q = [uint32]0; [void][U]::GetWindowThreadProcessId([U]::FindWindowW('Nacre.Noyau', $rien), [ref]$q); $q }
 $a = & $i; Stop-Process -Id $a -Force; Voir "relancée après un plantage" (Attendre { $z = & $i; $z -and $z -ne $a } 10); Start-Sleep 3; Voir 'barre revenue' (Visible 'Barre Nacre')

@@ -26,6 +26,7 @@ void RangerTouche(UINT vk, bool maj);
 
 // ── Barre ──
 void BarreDebut();
+void BarresZone();                               // zone de travail seule
 void BarresRefaire();                            // écrans ou réglages changés
 void BarresRedessiner();
 void BarrePochette(const wstring& cle);          // ouvre un dossier de la barre
@@ -46,8 +47,8 @@ void Apercu(const Groupe& g, int cx, int haut);  // miniatures d'un groupe
 void ApercuFermer(bool vite = false);
 void Pastille(const char* icone, const wstring& texte, float niveau);  // volume
 void Avis_(const wstring& app, const wstring& titre, const wstring& texte, const wstring& source, Fn clic);
-struct UnAvis { wstring app, titre, texte, source, quand; unsigned id; };
-extern vector<UnAvis> g_avis;
+struct UnAvis { wstring app, titre, texte, source, quand; unsigned id; int64_t ne = 0; };
+extern vector<UnAvis> g_avis; void CalendrierSuivre();
 void MenuAlim(int x, int y);
 void Alim(int quoi);                             // 0 verrou, 1 veille, 2 session, 3 redémarrer, 4 arrêter
 void BasculeSuivante(bool arriere);              // Alt + Tab
@@ -55,7 +56,7 @@ void BasculeSuivante(bool arriere);              // Alt + Tab
 // ── Zone de notification ──
 struct Icone { HWND h; UINT id, msg, version; GUID guid; bool aGuid, cachee; wstring infobulle; ComPtr<ID2D1Bitmap> img; };
 extern vector<Icone> g_plateau;
-void PlateauDebut();
+void PlateauDebut(); void PlateauDevant();         // Devant : repasse avant la barre d'un explorateur en coulisse
 void PlateauClic(const Icone& i, int bouton, int x, int y);   // 0 gauche, 1 droit, 2 double
 
 // ── Clavier et système ──

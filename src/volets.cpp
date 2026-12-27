@@ -137,7 +137,7 @@ struct Calendrier : Volet {
         if (!g_avis.empty()) {
             g.Texte(L"Notifications", Boite(x + 4, y, 200, 28), 14, 600, T.texte);
             Rf b = Boite(x + w - 96, y, 96, 28); g.Plein(b, 10, Fondu(T.plein, Sur(5))); g.Texte(L"Tout effacer", b, 12.5f, 500, T.doux, Centre);
-            Ajouter(5, b, [this] { AvisRetirer(0); g_avis.clear(); Poser(X + W / 2, W0, H0); Redessiner(); BarresRedessiner(); }); y += 34;
+            Ajouter(5, b, [this] { AvisRetirer(0); Poser(X + W / 2, W0, H0); Redessiner(); BarresRedessiner(); }); y += 34;
             float vis = std::min(4, (int)g_avis.size()) * 78.f; cible = std::clamp(cible, 0.f, std::max(0.f, g_avis.size() * 78.f - vis)); defil = Anim(3, cible, 18);
             g.Decouper(Boite(x, y, w, vis)); int i = 0;
             for (auto& a : g_avis) {
@@ -146,7 +146,7 @@ struct Calendrier : Volet {
                 if (g.App(a.source, Boite(x + 14, yy + 19, 32, 32))) {} else g.Icone("cloche", x + 30, yy + 35, 20, T.doux);
                 g.Texte(a.titre, { x + 58, yy + 9, x + w - 54, yy + 33 }, 13.5f, 600, T.texte); g.Texte(a.texte.empty() ? a.app : a.texte, { x + 58, yy + 33, x + w - 14, yy + 58 }, 12.5f, 400, T.doux);
                 g.Texte(a.quand, { x + w - 60, yy + 9, x + w - 13, yy + 33 }, 11.5f, 400, T.doux, Droite);
-                UnAvis q = a; Ajouter(id, r, [this, q] { AvisRetirer(q.id); if (q.source.rfind(L"app:", 0) == 0) LancerApp(q.source.substr(4)); Cacher(); }, [this, q] { AvisRetirer(q.id); Redessiner(); });
+                UnAvis q = a; Ajouter(id, r, [this, q] { AvisRetirer(q.id); if (q.source.rfind(L"app:", 0) == 0) LancerApp(q.source.substr(4)); Cacher(); }, [this, q] { AvisRetirer(q.id); Poser(X + W / 2, W0, H0 + HautAvis()); Redessiner(); BarresRedessiner(); });
             }
             g.FinDecouper(); y += vis + 4; g.Plein(Boite(x, y, w, 1), 0, T.trait); y += 8;
         }
@@ -169,6 +169,7 @@ struct Calendrier : Volet {
         for (int k = 0; k < 5; k++) { bool c5 = k == 4; int id = 40 + k; Rf r = Boite(bx + k * (lw + 6) + 6, y, lw, 34); float s = Sur(id); g.Plein(r, 12, T.plein); g.Plein(r, 12, Fondu(T.appui, s)); if (c5 && ChronoLa()) g.Nacre(r, 12); g.Texte(c5 ? L"Chrono" : Format(L"%d min", D[k]), r, 12.5f, 600, c5 && ChronoLa() ? T.surAccent : T.texte, Centre); int n = c5 ? 0 : D[k] * 60; Ajouter(id, r, [this, n] { if (n) MinuteurAjouter(n); else ChronoBasculer(); Cacher(); }); }
     }
 };
+void CalendrierSuivre() { auto v = Unique<Calendrier>(); if (v->visible) { v->Poser(v->X + v->W / 2, v->W0, v->H0 + v->HautAvis()); v->Redessiner(); } }
 void CalendrierBasculer(int x) { auto v = Unique<Calendrier>(); if (v->visible) { v->Cacher(); return; } if (!v->Rouvrir()) return; FermerPanneaux(); AvisLire(); v->Ouvrir_(x); BarreMontrer(true); }
 
 // ── Icônes de notification ──

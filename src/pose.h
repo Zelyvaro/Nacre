@@ -11,6 +11,8 @@ void PoserShell(bool oui);                        // registre : qui ouvre la ses
 wstring PoserFichiers();                          // copie, raccourci, désinstallation ; texte d'erreur sinon
 bool BasculerVersNacre();                         // ferme l'explorateur, lance Nacre, sans fermer la session
 void BasculerVersWindows();
+HANDLE ExplorateurLancer(std::function<void(DWORD)> pendant);   // `pendant` tourne tant que l'inscription de Nacre est retirée
+void ExplorateurQuitter(HANDLE p, DWORD pid);
 bool ArreterInterface(int code);
 int FenetrePose(int mode);                        // 0 installer, 1 mise à jour, 2 retirer
 int FenetreReglages(const wstring& page);

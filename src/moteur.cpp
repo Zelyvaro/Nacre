@@ -67,10 +67,21 @@ bool BasculerVersNacre() {
     CloseHandle(p.hThread); CloseHandle(p.hProcess); for (int i = 0; i < 100 && !EnMarche(); i++) Sleep(100); return EnMarche();
 }
 bool ArreterInterface(int code) { HWND n = Noyau(); if (!n) return true; DWORD pid; GetWindowThreadProcessId(n, &pid); HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, pid); PostMessageW(n, WM_APP + 20, code, 0); bool ok = h && WaitForSingleObject(h, 6000) == WAIT_OBJECT_0; if (h) CloseHandle(h); return ok; }
+// L'explorateur lance les démarrages du compte une fois par session, et le retient ici : Nacre l'a déjà fait pour lui
+static void DemarragesFaits() { DWORD s = 0; ProcessIdToSessionId(GetCurrentProcessId(), &s); HKEY k; if (!RegCreateKeyExW(HKEY_CURRENT_USER, Format(L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\SessionInfo\\%u\\StartupHasBeenRun", s).c_str(), 0, nullptr, REG_OPTION_VOLATILE, KEY_WRITE, nullptr, &k, nullptr)) RegCloseKey(k); }
+HANDLE ExplorateurLancer(std::function<void(DWORD)> pendant) {
+    DemarragesFaits(); wstring av; if (EstShell()) { av = RegLire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); RegEffacer(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); }
+    wchar_t w[MAX_PATH]; GetWindowsDirectoryW(w, MAX_PATH); wstring l = wstring(w) + L"\\explorer.exe"; STARTUPINFOW s{ sizeof s }; PROCESS_INFORMATION p{}; bool ok = CreateProcessW(l.c_str(), nullptr, nullptr, nullptr, FALSE, CREATE_BREAKAWAY_FROM_JOB, nullptr, w, &s, &p) || CreateProcessW(l.c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr, w, &s, &p);
+    if (ok) { CloseHandle(p.hThread); pendant(p.dwProcessId); } if (!av.empty()) RegEcrire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell", av); return ok ? p.hProcess : nullptr;
+}
+void ExplorateurQuitter(HANDLE p, DWORD pid) {
+    for (HWND h = nullptr; (h = FindWindowExW(nullptr, h, L"Shell_TrayWnd", nullptr));) { DWORD q; GetWindowThreadProcessId(h, &q); if (q == pid) { PostMessageW(h, WM_USER + 436, 0, 0); break; } }
+    if (WaitForSingleObject(p, 5000) != WAIT_OBJECT_0) { TerminateProcess(p, 0); WaitForSingleObject(p, 2000); } Processus({ L"StartMenuExperienceHost.exe", L"SearchHost.exe", L"ShellExperienceHost.exe", L"Widgets.exe", L"WidgetBoard.exe" }, Finir);
+}
 void HabillageRendre();
 void BasculerVersWindows() {
     // Lancé alors que Nacre est inscrit comme shell, explorer.exe n'ouvrirait qu'un dossier : on retire d'abord l'inscription.
-    bool remettre = false; wstring av; if (EstShell()) { av = RegLire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); remettre = true; RegEffacer(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); } ArreterInterface(SORTIE_WINDOWS); ApplisFin(); HabillageRendre(); LibererRaccourcis(); Sleep(300);
+    bool remettre = false; wstring av; if (EstShell()) { av = RegLire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); remettre = true; RegEffacer(HKEY_CURRENT_USER, CLE_LOGON, L"Shell"); } ArreterInterface(SORTIE_WINDOWS); ApplisFin(); HabillageRendre(); LibererRaccourcis(); DemarragesFaits(); Sleep(300);
     wchar_t w[MAX_PATH]; GetWindowsDirectoryW(w, MAX_PATH); wstring l = wstring(w) + L"\\explorer.exe"; STARTUPINFOW s{ sizeof s }; PROCESS_INFORMATION p{}; if (CreateProcessW(l.c_str(), nullptr, nullptr, nullptr, FALSE, CREATE_BREAKAWAY_FROM_JOB, nullptr, nullptr, &s, &p) || CreateProcessW(l.c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s, &p)) { CloseHandle(p.hThread); CloseHandle(p.hProcess); }
     for (int i = 0; i < 100 && !FindWindowW(L"Shell_TrayWnd", nullptr); i++) Sleep(100); Sleep(1500); if (remettre) RegEcrire(HKEY_CURRENT_USER, CLE_LOGON, L"Shell", av);
     // Parure a été fermé à la bascule : l'explorateur ne relance rien en cours de session, on le fait pour lui

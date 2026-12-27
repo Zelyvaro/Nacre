@@ -1,4 +1,5 @@
 // Média en cours et notifications des apps (WinRT). Chargé seulement quand on en a besoin.
+#include <set>
 #include "interface.h"
 #include <atomic>
 #include <winrt/Windows.Foundation.h>
@@ -59,27 +60,35 @@ void MediaAller(double p) { AuFond([p] { if (auto s = Session()) s.TryChangePlay
 void MediaAction(int a) { AuFond([a] { if (auto s = Session()) { if (a == 0) s.TryTogglePlayPauseAsync().get(); else if (a == 1) s.TrySkipNextAsync().get(); else s.TrySkipPreviousAsync().get(); } }); }
 
 static std::map<unsigned, bool> g_vus; static bool g_premier = true;
+// Windows garde parfois une notification malgré la demande : Nacre retient ce qui a été effacé et ne le remontre jamais
+static std::set<std::pair<unsigned, int64_t>> g_effaces; static bool g_effLus = false;
+static wstring FicEffaces() { return Donnees() + L"\\avis-effaces.txt"; }
+static void EffacesLire() { if (g_effLus) return; g_effLus = true; std::string s = LireFichier(FicEffaces()); const char* p = s.c_str(); unsigned i; long long n; int k; while (sscanf_s(p, "%u %lld%n", &i, &n, &k) == 2) { g_effaces.insert({ i, n }); p += k; } }
+static void EffacesEcrire() { std::string s; for (auto& e : g_effaces) s += std::to_string(e.first) + " " + std::to_string(e.second) + "\n"; EcrireFichier(FicEffaces(), s); }
 void AvisLire() {
     if (g_essai) return;
     AuFond([] {
         auto l = UserNotificationListener::Current(); if (l.RequestAccessAsync().get() != UserNotificationListenerAccessStatus::Allowed) return;
         vector<UnAvis> v;
         for (auto n : l.GetNotificationsAsync(NotificationKinds::Toast).get()) try {
-            UnAvis a; a.id = n.Id(); try { auto i = n.AppInfo(); a.source = L"app:" + wstring(i.AppUserModelId()); a.app = i.DisplayInfo().DisplayName(); } catch (...) {}
+            UnAvis a; a.id = n.Id(); a.ne = n.CreationTime().time_since_epoch().count(); try { auto i = n.AppInfo(); a.source = L"app:" + wstring(i.AppUserModelId()); a.app = i.DisplayInfo().DisplayName(); } catch (...) {}
             if (auto b = n.Notification().Visual().GetBinding(KnownNotificationBindings::ToastGeneric())) for (auto t : b.GetTextElements()) { wstring x{ t.Text() }; if (x.empty()) continue; if (a.titre.empty()) a.titre = x; else a.texte += (a.texte.empty() ? L"" : L" ") + x; }
             if (a.titre.empty()) a.titre = a.app; if (a.titre.empty()) continue;
             FILETIME f = winrt::clock::to_file_time(n.CreationTime()), lo; SYSTEMTIME t; FileTimeToLocalFileTime(&f, &lo); FileTimeToSystemTime(&lo, &t); a.quand = Format(L"%02d:%02d", t.wHour, t.wMinute); v.push_back(a);
         } catch (...) {}
         std::reverse(v.begin(), v.end());
-        DansInterface([v] {
+        DansInterface([tous = v] {
+            EffacesLire(); vector<UnAvis> v; std::set<std::pair<unsigned, int64_t>> la; for (auto& a : tous) if (g_effaces.count({ a.id, a.ne })) la.insert({ a.id, a.ne }); else v.push_back(a);
+            if (!tous.empty() && la.size() != g_effaces.size()) { g_effaces = la; EffacesEcrire(); }          // les autres ont bien quitté Windows
             for (auto& a : v) if (!g_vus.count(a.id)) { g_vus[a.id] = true; if (!g_premier) { UnAvis q = a; Avis_(a.app, a.titre, a.texte, a.source, [q] { AvisRetirer(q.id); if (q.source.size() > 4) LancerApp(q.source.substr(4)); }); } }
-            g_premier = false; bool c = g_avis.size() != v.size(); g_avis = v; if (c) BarresRedessiner();
+            g_premier = false; bool c = g_avis.size() != v.size(); g_avis = v; if (c) { BarresRedessiner(); CalendrierSuivre(); }
         });
     });
 }
 void AvisRetirer(unsigned id) {
-    if (id) g_avis.erase(std::remove_if(g_avis.begin(), g_avis.end(), [id](auto& a) { return a.id == id; }), g_avis.end());
-    if (!g_essai) AuFond([id] { auto l = UserNotificationListener::Current(); if (id) l.RemoveNotification(id); else l.ClearNotifications(); });
+    EffacesLire(); vector<unsigned> ids; for (auto& a : g_avis) if (!id || a.id == id) { ids.push_back(a.id); g_effaces.insert({ a.id, a.ne }); }
+    g_avis.erase(std::remove_if(g_avis.begin(), g_avis.end(), [id](auto& a) { return !id || a.id == id; }), g_avis.end()); if (g_essai || ids.empty()) return; EffacesEcrire();
+    AuFond([ids] { auto l = UserNotificationListener::Current(); int rate = 0; for (auto i : ids) try { l.RemoveNotification(i); } catch (...) { rate++; } Journal(L"notifications : %d effacées, %d gardées par Windows", (int)ids.size() - rate, rate); });
 }
 // Windows écrit chaque notification dans sa base : on attend ce signal au lieu d'interroger en boucle.
 void AvisDebut() {
