@@ -26,6 +26,7 @@ void ToucheMenu(DWORD quand) {
     Trace(L"signal", quand); bool appui = g_bas && Apres(quand, g_bas) && (g_tenue || Apres(g_haut + 60, quand)); if (appui) { if (g_traite) return; g_traite = true; }
     g_fait = quand; if (ArretLa()) { ArretFermer(); return; } auto m = MenuSurface(); bool la = m && m->visible;
     if (appui ? g_avant : la) { if (la) m->Cacher(); } else if (!la) MenuBasculer();
+    Trace(L"fait", quand);
 }
 static bool CtrlMaj() { return GetAsyncKeyState(VK_CONTROL) < 0 && GetAsyncKeyState(VK_SHIFT) < 0 && GetAsyncKeyState(VK_MENU) >= 0; }
 static LRESULT CALLBACK Crochet(int c, WPARAM w, LPARAM l) {
@@ -49,9 +50,9 @@ static LRESULT CALLBACK Crochet(int c, WPARAM w, LPARAM l) {
     return CallNextHookEx(nullptr, c, w, l);
 }
 void ClavierBrut(LPARAM l) {
-    RAWINPUT r; UINT n = sizeof r; if (GetRawInputData((HRAWINPUT)l, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) == (UINT)-1 || r.header.dwType != RIM_TYPEKEYBOARD) return;
+    RAWINPUT r; UINT n = sizeof r; if (GetRawInputData((HRAWINPUT)l, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) == (UINT)-1 || r.header.dwType != RIM_TYPEKEYBOARD) { Trace(L"écoute vide", GetMessageTime()); return; }
     USHORT k = r.data.keyboard.VKey; bool haut = r.data.keyboard.Flags & RI_KEY_BREAK, win = k == VK_LWIN || k == VK_RWIN;
-    DWORD t = GetMessageTime(); if (win) Trace(haut ? L"haut" : L"bas", t);
+    DWORD t = GetMessageTime(); if (win) Trace(haut ? L"haut" : L"bas", t); else if (!haut) Trace(L"autre", k);
     if (win && !haut) {
         // l'écoute passe après les autres messages : l'appui a pu être déjà servi
         if (!g_tenue || t - g_dernier > 1200) { auto m = MenuSurface(); g_tenue = g_brutSeule = true; g_bas = t; g_traite = g_fait && Apres(g_fait, t); g_avant = ArretLa() || (m && m->visible) || Maintenant() - g_menuPerdu < .3; }
