@@ -20,11 +20,11 @@ static bool Prendre(const wchar_t* titre) {
 static HWND g_poste = nullptr;                           // reçoit les demandes, ne bouge pas
 static LRESULT CALLBACK ProcPoste(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == CEDER) {                                    // le service démarre : la place est à lui jusqu'à sa fin
-        if (g_coq) { DestroyWindow(g_coq); g_coq = nullptr; } PlateauCeder();
+        if (g_coq) { DestroyWindow(g_coq); g_coq = nullptr; } PlateauCeder(); ClavierCeder();
         if (HANDLE p = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)w)) std::thread([p, h] { WaitForSingleObject(p, INFINITE); CloseHandle(p); PostMessageW(h, REPRENDRE, 0, 0); }).detach(); return 1;
     }
-    if (m == REPRENDRE) { Journal(L"coulisse fermée, fenêtre du bureau %s", Prendre(L"interface") ? L"reprise" : L"perdue"); PlateauDevant(); BarresZone(); return 0; }
-    if (m == PLACE) { PlateauDevant(); BarresZone(); return 0; }      // l'explorateur a repris la zone de travail et les icônes
+    if (m == REPRENDRE) { Journal(L"coulisse fermée, fenêtre du bureau %s", Prendre(L"interface") ? L"reprise" : L"perdue"); PlateauDevant(); BarresZone(); ClavierReprendre(); return 0; }
+    if (m == PLACE) { PlateauDevant(); BarresZone(true); return 0; }      // l'explorateur a repris la zone de travail et les icônes
     if (m == FINIR) { PostQuitMessage(0); return 1; } return DefWindowProcW(h, m, w, l);
 }
 static void Classes(const wchar_t* poste) {

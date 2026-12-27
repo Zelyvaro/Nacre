@@ -206,7 +206,7 @@ void BarresRefaire() {
         b->Poser(m); b->Etat(); g_barres.push_back(std::move(b));
     }
 }
-void BarresZone() { if (!g_essai) for (auto& m : Moniteurs()) { RECT t = m.r; if (!R.cacher && (m.principal || R.autres != L"aucune")) t.bottom -= (int)((R.taille + 10) * m.ech); if (!EqualRect(&t, &m.travail)) SystemParametersInfoW(SPI_SETWORKAREA, 0, &t, SPIF_SENDCHANGE); } }
+void BarresZone(bool muet) { if (!g_essai) for (auto& m : Moniteurs()) { RECT t = m.r; if (!R.cacher && (m.principal || R.autres != L"aucune")) t.bottom -= (int)((R.taille + 10) * m.ech); if (!EqualRect(&t, &m.travail)) SystemParametersInfoW(SPI_SETWORKAREA, 0, &t, muet ? 0 : SPIF_SENDCHANGE); } }
 void BarreDebut() { BarresRefaire(); }
 void BarresRedessiner() { for (auto& b : g_barres) { b->Etat(); b->Redessiner(); } }
 void BarreMontrer(bool) { g_force = Maintenant() + 1.2; for (auto& b : g_barres) b->Etat(); Plus_tard(1300, [] { for (auto& b : g_barres) b->Etat(); }); }
