@@ -25,7 +25,7 @@ void HabillageSuivre() {
     if (!R.cadres || g_essai) return; HWND a = GetForegroundWindow(); if (a) a = GetAncestor(a, GA_ROOT); struct E { HWND a; } e{ a };
     EnumWindows([](HWND h, LPARAM l) -> BOOL {
         if (!Habillable(h)) return TRUE; bool d = h == ((E*)l)->a; auto i = g_vues.find(h); if (i != g_vues.end() && i->second.devant == d && i->second.tour == g_tour) return TRUE;
-        if (i == g_vues.end()) { DWORD pid; GetWindowThreadProcessId(h, &pid); if (CheminDeJeu(Bas(CheminDuProcessus(pid)))) { g_vues[h] = { d, -1 }; return TRUE; } } else if (i->second.tour == -1) return TRUE;
+        if (i == g_vues.end()) { DWORD pid; GetWindowThreadProcessId(h, &pid); wstring x = Bas(CheminDuProcessus(pid)); if (x.empty() || CheminDeJeu(x)) { g_vues[h] = { d, -1 }; return TRUE; } } else if (i->second.tour == -1) return TRUE;
         Habiller(h, d); g_vues[h] = { d, g_tour }; return TRUE;
     }, (LPARAM)&e);
     for (auto i = g_vues.begin(); i != g_vues.end();) if (!IsWindow(i->first)) i = g_vues.erase(i); else ++i;
@@ -42,7 +42,7 @@ static void Annoncer() { DWORD_PTR r; SendMessageTimeoutW(HWND_BROADCAST, WM_SET
 static void Accent() {
     if (!RegNombre(HKEY_CURRENT_USER, CLE_AVANT, L"garde")) {
         for (auto& v : VALS) { BYTE b[256]; DWORD t = sizeof b, ty; if (RegGetValueW(HKEY_CURRENT_USER, v.cle, v.nom, RRF_RT_ANY, &ty, b, &t) == ERROR_SUCCESS) RegSetKeyValueW(HKEY_CURRENT_USER, CLE_AVANT, v.nom, ty, b, t); }
-        RegEcrire(HKEY_CURRENT_USER, CLE_AVANT, L"garde", 1);
+        if (!RegEcrire(HKEY_CURRENT_USER, CLE_AVANT, L"garde", 1)) { Journal(L"couleurs : sauvegarde impossible, rien n'est changé"); return; }
     }
     wstring etat = R.theme + L"/" + R.accent; if (RegLire(HKEY_CURRENT_USER, CLE_AVANT, L"pose") == etat) return;
     Coul b = Entre(T.acc[1], T.acc[0], .15f); if (T.clair) b = Entre(b, C(0), .18f); auto abgr = [](Coul c) { return (DWORD)(0xFF000000 | Ref(c)); }; auto argb = [](Coul c, DWORD a) { return (a << 24) | ((DWORD)(c.r * 255) << 16) | ((DWORD)(c.g * 255) << 8) | (DWORD)(c.b * 255); };

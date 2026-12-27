@@ -45,7 +45,8 @@ static void Processus(std::initializer_list<const wchar_t*> noms, std::function<
 static void Finir(DWORD pid) { if (HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, pid)) { TerminateProcess(h, 0); CloseHandle(h); } }
 // ShellHost (panneau rapide de Windows) garde Win + A et Win + P. sihost le relance aussitôt : le raccourci se prend dans l'intervalle.
 void LibererRaccourcis() { Processus({ L"ShellHost.exe" }, [](DWORD pid) { if (HANDLE h = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid)) { TerminateProcess(h, 0); WaitForSingleObject(h, 1000); CloseHandle(h); } }); }
-static void SessionOuverte() { HKEY k; if (!RegCreateKeyExW(HKEY_CURRENT_USER, CLE_NACRE L"\\Session", 0, nullptr, REG_OPTION_VOLATILE, KEY_WRITE, nullptr, &k, nullptr)) RegCloseKey(k); }
+// la clé de Nacre d'abord : créée par la ligne suivante, elle serait volatile et refuserait les réglages durables
+static void SessionOuverte() { RegEcrire(HKEY_CURRENT_USER, CLE_NACRE, L"Version", NACRE_VERSION); HKEY k; if (!RegCreateKeyExW(HKEY_CURRENT_USER, CLE_NACRE L"\\Session", 0, nullptr, REG_OPTION_VOLATILE, KEY_WRITE, nullptr, &k, nullptr)) RegCloseKey(k); }
 
 bool BasculerVersNacre() {
     if (EnMarche()) return true;
@@ -76,7 +77,7 @@ void BasculerVersWindows() {
     if (!pa.empty() && !la) { STARTUPINFOW s2{ sizeof s2 }; PROCESS_INFORMATION p2{}; if (CreateProcessW(nullptr, pa.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s2, &p2)) { CloseHandle(p2.hThread); CloseHandle(p2.hProcess); } }
 }
 void EffacerNacre(bool donnees) {
-    PoserShell(false); if (EnMarche()) BasculerVersWindows(); HabillageRendre(); PoserShell(false); DeleteFileW(MenuDem().c_str()); RegDeleteTreeW(HKEY_CURRENT_USER, CLE_RETRAIT); RegDeleteTreeW(HKEY_CURRENT_USER, CLE_NACRE);
+    PoserShell(false); if (EnMarche()) BasculerVersWindows(); HabillageRendre(); PoserShell(false); Processus({ L"Nacre.exe" }, [](DWORD p) { if (p != GetCurrentProcessId() && Bas(CheminDuProcessus(p)) == Bas(Cible())) Finir(p); }); DeleteFileW(MenuDem().c_str()); RegDeleteTreeW(HKEY_CURRENT_USER, CLE_RETRAIT); RegDeleteTreeW(HKEY_CURRENT_USER, CLE_NACRE);
     // l'exe en cours ne peut pas s'effacer lui-même : cmd le fait juste après
     wstring c = L"cmd.exe /d /c ping -n 4 127.0.0.1 >nul & rd /s /q \"" + DossierPose() + L"\""; if (donnees) c += L" & rd /s /q \"" + Donnees() + L"\""; wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); STARTUPINFOW s{ sizeof s }; PROCESS_INFORMATION p{}; if (CreateProcessW(nullptr, c.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, t, &s, &p)) { CloseHandle(p.hThread); CloseHandle(p.hProcess); }
 }

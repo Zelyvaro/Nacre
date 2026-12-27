@@ -25,9 +25,11 @@ void MajDebut() {
 }
 
 static void Horloge() { SYSTEMTIME t; GetLocalTime(&t); SetTimer(g_noyau, 1, R.secondes ? 1005 - t.wMilliseconds : (60 - t.wSecond) * 1000 - t.wMilliseconds + 20, nullptr); }
+// Cacher puis montrer une fenêtre l'annonce de nouveau : chacune n'est examinée qu'une fois
+static bool DossierNeuf(HWND h) { static vector<HWND> vus; vus.erase(std::remove_if(vus.begin(), vus.end(), [](HWND x) { return !IsWindow(x); }), vus.end()); if (std::find(vus.begin(), vus.end(), h) != vus.end()) return false; vus.push_back(h); return true; }
 static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == g_hook && g_hook) {
-        switch (w) { case HSHELL_TASKMAN: MenuBasculer(); break; case HSHELL_APPCOMMAND: CommandeApp(GET_APPCOMMAND_LPARAM(l)); return 1; case HSHELL_FLASH: { extern std::map<HWND, bool> g_clignote; if ((HWND)l != GetForegroundWindow()) g_clignote[(HWND)l] = true; Bientot(); break; } case HSHELL_WINDOWCREATED: { wchar_t c[32] = L""; GetClassNameW((HWND)l, c, 32); if (!g_essai && R.fichiers && !wcscmp(c, L"CabinetWClass")) { ShowWindowAsync((HWND)l, SW_HIDE); Outil(Format(L"--reprendre %llu", (uint64_t)l)); } else if (R.cadres && !g_essai) HabillageSuivre(); Bientot(); break; } case HSHELL_REDRAW: case HSHELL_WINDOWDESTROYED: case HSHELL_WINDOWACTIVATED: case HSHELL_RUDEAPPACTIVATED: case HSHELL_MONITORCHANGED: case HSHELL_WINDOWREPLACED: Bientot(); break; } return 0;
+        switch (w) { case HSHELL_TASKMAN: MenuBasculer(); break; case HSHELL_APPCOMMAND: CommandeApp(GET_APPCOMMAND_LPARAM(l)); return 1; case HSHELL_FLASH: { extern std::map<HWND, bool> g_clignote; if ((HWND)l != GetForegroundWindow()) g_clignote[(HWND)l] = true; Bientot(); break; } case HSHELL_WINDOWCREATED: { wchar_t c[32] = L""; GetClassNameW((HWND)l, c, 32); if (!g_essai && R.fichiers && !wcscmp(c, L"CabinetWClass") && DossierNeuf((HWND)l)) { ShowWindowAsync((HWND)l, SW_HIDE); Outil(Format(L"--reprendre %llu", (uint64_t)l)); } else if (R.cadres && !g_essai) HabillageSuivre(); Bientot(); break; } case HSHELL_REDRAW: case HSHELL_WINDOWDESTROYED: case HSHELL_WINDOWACTIVATED: case HSHELL_RUDEAPPACTIVATED: case HSHELL_MONITORCHANGED: case HSHELL_WINDOWREPLACED: Bientot(); break; } return 0;
     }
     switch (m) {
     case WM_INPUT: ClavierBrut(l); break;

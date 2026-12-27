@@ -10,7 +10,7 @@
 #include <atomic>
 void Fil(); int FenetreFichiers(const wstring&, const wstring&); int Reprendre(HWND);
 
-static vector<wstring> ListeDe(const wstring& f, bool effacer) { vector<wstring> v; for (auto& l : Couper(Utf16(LireFichier(f)), L'\n')) if (!l.empty()) v.push_back(l); if (effacer) DeleteFileW(f.c_str()); return v; }
+static vector<wstring> ListeDe(const wstring& f, bool effacer) { vector<wstring> v; for (auto& l : Couper(Utf16(LireFichier(f)), L'\n')) { while (!l.empty() && l.back() == L'\r') l.pop_back(); if (!l.empty()) v.push_back(l); } if (effacer) DeleteFileW(f.c_str()); return v; }
 
 // ── Catalogue : toutes les apps du menu Démarrer, y compris celles du Store ──
 static int Catalogue() {

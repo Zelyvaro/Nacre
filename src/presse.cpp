@@ -77,6 +77,7 @@ struct EmojiV : Volet {
         res.clear(); wstring t = SansAccent(q.t); int n = (int)std::size(EMOS); defile = 0;
         if (t.empty()) { for (auto& r : Couper(RegLire(HKEY_CURRENT_USER, RECENTS, L"Emojis"), L' ')) for (int i = 0; i < n; i++) if (r == EMOS[i].e) res.push_back(i); if (res.size() > 9) res.resize(9); while (res.size() % 9) res.push_back(-1); for (int i = 0; i < n; i++) res.push_back(i); }
         else for (int i = 0; i < n; i++) { bool ok = true; wstring m = SansAccent(EMOS[i].m); for (auto& k : Couper(t, L' ')) if (m.find(k) == wstring::npos) ok = false; if (ok) res.push_back(i); }
+        if (!t.empty()) std::stable_partition(res.begin(), res.end(), [&](int i) { return SansAccent(EMOS[i].m).rfind(t, 0) == 0; });   // le mot principal d'abord
     }
     void Go() { Retenir(); q.Mettre(L""); Filtrer(); POINT p; GetCursorPos(&p); Poser(g_essai ? Moniteurs()[0].r.left + 260 : p.x, 436, 440); anims.clear(); Montrer(!g_essai); }
     void Mettre(int i) {
