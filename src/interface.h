@@ -23,6 +23,7 @@ void EpinglerIci(const wstring& id);             // l'app garde la place qu'elle
 void Activer(HWND h);
 void Basculer(HWND h);                           // active, ou réduit si déjà devant
 bool PleinEcran(HMONITOR m);
+bool JeuDevant(HMONITOR m);                      // un jeu occupe cet écran, fenêtré ou non
 void Ranger(HWND h, int zone);                   // 0 plein, 1 gauche, 2 droite, 3-6 quarts, 7 réduire, 8 restaurer
 void RangerTouche(UINT vk, bool maj);
 void PoserEn(HWND h, RECT zone, RECT avant);    // zone libre ; avant : place à retrouver ensuite

@@ -145,6 +145,26 @@ void Activer(HWND h) {
 }
 void Basculer(HWND h) { if (g_active == h && !IsIconic(h)) ShowWindowAsync(h, SW_MINIMIZE); else Activer(h); }
 
+// Un jeu se reconnaît à son programme, sinon à la classe de fenêtre de son moteur. Gardé en mémoire : la question revient chaque seconde.
+static bool EstJeu(HWND h) {
+    static std::unordered_map<HWND, std::pair<DWORD, bool>> vus; DWORD pid = 0; GetWindowThreadProcessId(h, &pid); auto i = vus.find(h); if (i != vus.end() && i->second.first == pid) return i->second.second; if (vus.size() > 400) vus.clear();
+    wstring x = Bas(CheminDuProcessus(pid)); bool j = ExeDeJeu(x); wchar_t c[64] = L""; GetClassNameW(h, c, 64);
+    if (!j && x.find(L"editor") == wstring::npos && x.find(L"launcher") == wstring::npos) for (auto k : { L"UnrealWindow", L"UnityWndClass", L"grcWindow", L"prism3d" }) if (!wcscmp(c, k)) j = true;
+    vus[h] = { pid, j }; return j;
+}
+bool JeuDevant(HMONITOR m) {
+    HWND a = GetForegroundWindow(); if (a && !IsIconic(a) && MonitorFromWindow(a, MONITOR_DEFAULTTONULL) == m && EstJeu(a)) return true;
+    MONITORINFO i{ sizeof i }; GetMonitorInfoW(m, &i); struct E { RECT r; bool jeu; } e{ i.rcMonitor, false };
+    EnumWindows([](HWND h, LPARAM l) -> BOOL {
+        auto& e = *(E*)l; RECT r, x; if (!IsWindowVisible(h) || IsIconic(h) || Voilee(h) || !GetWindowRect(h, &r) || !IntersectRect(&x, &r, &e.r)) return TRUE;
+        if (double(x.right - x.left) * (x.bottom - x.top) < .3 * (e.r.right - e.r.left) * (e.r.bottom - e.r.top)) return TRUE;
+        wchar_t c[64]; GetClassNameW(h, c, 64); if (!wcsncmp(c, L"Nacre", 5) || !wcscmp(c, L"Progman") || !wcscmp(c, L"WorkerW")) return TRUE;
+        if (EstJeu(h)) { e.jeu = true; return FALSE; }
+        return (GetWindowLongPtrW(h, GWL_EXSTYLE) & (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) ? TRUE : FALSE;      // les calques posés sur un jeu (Discord, Medal) ne le cachent pas
+    }, (LPARAM)&e);
+    return e.jeu;
+}
+
 // La première vraie fenêtre qui occupe l'écran décide : si elle le couvre en entier sans cadre, c'est un plein écran.
 bool PleinEcran(HMONITOR m) {
     MONITORINFO i{ sizeof i }; GetMonitorInfoW(m, &i);

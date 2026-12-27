@@ -165,12 +165,14 @@ wstring CheminDuProcessus(DWORD pid) {
 static const wchar_t* biblio[] = { L"\\steamapps\\common\\", L"\\epic games\\", L"\\xboxgames\\", L"\\riot games\\", L"\\ea games\\", L"\\rockstar games\\", L"\\gog galaxy\\games\\" };
 static const wchar_t* sauf[] = { L"\\launcher\\", L"\\steamworks shared\\", L"\\wallpaper_engine\\", L"\\social club\\", L"\\riot client\\", L"\\ue_" };
 bool CheminDeJeu(const wstring& x) { if (x.find(L"\\fivem") != wstring::npos) return true; for (auto s : sauf) if (x.find(s) != wstring::npos) return false; for (auto b : biblio) if (x.find(b) != wstring::npos) return true; return false; }
+static const wchar_t* connus[] = { L"eurotrucks2.exe", L"amtrucks.exe", L"fortniteclient-win64-shipping.exe", L"rocketleague.exe", L"gta5.exe",
+        L"gta5_enhanced.exe", L"playgtav.exe", L"fivem.exe", L"rdr2.exe", L"cs2.exe", L"valorant-win64-shipping.exe", L"league of legends.exe",
+        L"r5apex.exe", L"r5apex_dx12.exe", L"cod.exe" };
+static bool Connu(const wstring& nom) { for (auto c : connus) if (nom == c) return true; return nom.rfind(L"fivem_", 0) == 0; }
+bool ExeDeJeu(const wstring& chemin) { wstring c = Bas(chemin); return Connu(c.substr(c.find_last_of(L'\\') + 1)) || CheminDeJeu(c); }
 wstring JeuEnCours() {
     QUERY_USER_NOTIFICATION_STATE q;
     if (SUCCEEDED(SHQueryUserNotificationState(&q)) && q == QUNS_RUNNING_D3D_FULL_SCREEN) return L"un jeu";
-    static const wchar_t* connus[] = { L"eurotrucks2.exe", L"amtrucks.exe", L"fortniteclient-win64-shipping.exe", L"rocketleague.exe", L"gta5.exe",
-        L"gta5_enhanced.exe", L"playgtav.exe", L"fivem.exe", L"rdr2.exe", L"cs2.exe", L"valorant-win64-shipping.exe", L"league of legends.exe",
-        L"r5apex.exe", L"r5apex_dx12.exe", L"cod.exe" };
     wstring r;
     HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (s == INVALID_HANDLE_VALUE) return r;

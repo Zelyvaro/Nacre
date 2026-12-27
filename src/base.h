@@ -61,6 +61,7 @@ void Outil(const wstring& args);                         // idem, sans suivre
 wstring CheminDuProcessus(DWORD pid);
 void Ouvrir(const wstring& cible, const wstring& args = L"");
 bool CheminDeJeu(const wstring& exe);                    // en minuscules : rangé dans une bibliothèque de jeux
+bool ExeDeJeu(const wstring& chemin);                   // jeu connu, ou rangé dans une bibliothèque de jeux
 wstring JeuEnCours();                                    // nom du jeu ouvert, vide sinon
 
 // ── Réglages ──

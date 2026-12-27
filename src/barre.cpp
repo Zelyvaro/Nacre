@@ -181,7 +181,7 @@ struct Barre : Surface {
 
     void Etat() {                                // devant, derrière ou rangée
         bool force = Maintenant() < g_force || PanneauOuvert();
-        pleinEcran = PleinEcran(m.h);
+        pleinEcran = PleinEcran(m.h) || (R.cacher && JeuDevant(m.h));      // un jeu fenêtré compte aussi : la souris au bord n'y réveille pas la barre
         bool cache = pleinEcran && !force;
         POINT p; GetCursorPos(&p); RECT z{ X, Y, X + W, Y + H };
         bool dessus = PtInRect(&z, p) && !rangee;
@@ -194,7 +194,7 @@ struct Barre : Surface {
     }
 };
 bool Barre::g_apercu = false;
-void Bord::Entre_() { b->rangee = false; b->Redessiner(); b->visible = true; Plus_tard(900, [q = b] { q->Etat(); }); }
+void Bord::Entre_() { if (JeuDevant(b->m.h)) { b->Etat(); return; } b->rangee = false; b->Redessiner(); b->visible = true; Plus_tard(900, [q = b] { q->Etat(); }); }
 
 void ApercuEtat(bool ouvert) { Barre::g_apercu = ouvert; }
 void BarresRefaire() {
