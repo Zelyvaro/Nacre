@@ -6,6 +6,7 @@ Une autre interface pour Windows 11, écrite de zéro. Elle prend la place de l'
 
 - **Légère** : un seul programme natif en C++, sans .NET, sans navigateur, sans pilote graphique chargé.
 - **À la place de Windows, pas par-dessus** : `explorer.exe` ne tourne plus. Un dossier ouvert par une autre app arrive dans l'explorateur de Nacre.
+- **Dossiers d'icônes** : une icône posée sur une autre forme un dossier, sur le bureau, dans la barre et dans le menu. Aucun fichier n'est déplacé.
 - **Réversible** : seuls des réglages du compte changent (ouverture de session, couleurs), et ils sont rendus au retour. Les fichiers signés de Windows ne sont pas modifiés, le mode sans échec et les autres comptes gardent Windows.
 - **Gardée** : si Nacre s'arrête, elle est relancée. Au bout de trois fois, Windows revient. Maj enfoncée à l'ouverture de session ouvre Windows.
 - **À jour toute seule** : empreinte vérifiée, jamais pendant un jeu.

@@ -17,7 +17,8 @@ static int g_cib = -1, g_viseI = -1; static float g_cibT = 0; static double g_ci
 static struct { wstring cle, membre; } g_sortie;             // icône tirée hors d'un dossier
 static int Tl(const Elem& e) { return e.grande ? 2 : 1; }
 static Rf Tuile(const Elem& e) { return e.grande ? Boite(CL - 79, 10, 158, 158) : Boite(CL / 2 - 28, 3, 56, 56); }
-static Rf MiniGrand(int i) { return Boite(CL - 79 + 14 + (i % 3) * 45.f, 24 + (i / 3) * 45.f, 40, 40); }
+// jusqu'à 4 icônes : deux colonnes et des icônes plus grandes ; les rangées vides ne comptent pas
+static Rf MiniGrand(int i, int n) { int k = n <= 4 ? 2 : 3, rangs = std::min(k, (n + k - 1) / k); float t = k == 2 ? 58.f : 40.f, e = k == 2 ? 10.f : 5.f, l = k * (t + e) - e, h = rangs * (t + e) - e; return Boite(CL - l / 2 + (i % k) * (t + e), 89 - h / 2 + (i / k) * (t + e), t, t); }
 
 static vector<wstring> Dossiers() { vector<wstring> v; for (auto id : { FOLDERID_Desktop, FOLDERID_PublicDesktop }) { PWSTR p = nullptr; if (SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &p))) v.push_back(p); CoTaskMemFree(p); } return v; }
 static RECT Case(const Elem& e) {
@@ -89,8 +90,8 @@ static void DessinerPochette(Toile& g, const Elem& e, bool vise, float cib) {
     Rf r = Gonfler(Tuile(e), 1 + (e.grande ? .03f : .09f) * cib + (vise && !e.grande ? .05f : 0)); float ray = e.grande ? 30.f : (r.right - r.left) * .29f; g.Ombre(r, ray, e.grande ? 10.f : 6.f, .16f); Verre(g, e, r, ray, 1);
     if (!e.grande) { PeindrePochette(g, r, e.dedans, e.teinte, true, 1, vise ? 1.f : cib); if (cib > .01f) g.NacreContour(r, ray, cib, 1.6f); return; }
     Coul x, y; TeinteDe(e.teinte, x, y); g.Plein(r, ray, C(0xFFFFFF, .13f)); if (e.teinte) g.Degrade2(r, ray, Fondu(x, .45f), Fondu(y, .26f)); g.Contour(r, ray, C(0xFFFFFF, .28f)); if (cib > .01f) g.NacreContour(r, ray, cib, 1.8f);
-    int n = (int)e.dedans.size(), vus = n > 9 ? 8 : n; for (int i = 0; i < vus; i++) { bool la = vise && g_viseI == i; Rf q = Gonfler(MiniGrand(i), la ? 1.1f : 1); if (la) g.Plein(Gonfler(MiniGrand(i), 1.16f), 13, C(0xFFFFFF, .14f)); if (!g.App(e.dedans[i], q)) g.Icone("appli", (q.left + q.right) / 2, (q.top + q.bottom) / 2, 28, C(0xFFFFFF, .5f)); }
-    if (n > 9) { Rf q = MiniGrand(8); if (vise && g_viseI == 8) q = Gonfler(q, 1.08f); g.Plein(q, 12, C(0xFFFFFF, .14f)); for (int i = 0; i < std::min(4, n - 8); i++) g.App(e.dedans[8 + i], MiniDe(q, i, 2)); }
+    int n = (int)e.dedans.size(), vus = n > 9 ? 8 : n; for (int i = 0; i < vus; i++) { bool la = vise && g_viseI == i; Rf q = Gonfler(MiniGrand(i, n), la ? 1.08f : 1); if (la) g.Plein(Gonfler(MiniGrand(i, n), 1.14f), n <= 4 ? 18.f : 13.f, C(0xFFFFFF, .14f)); if (!g.App(e.dedans[i], q)) g.Icone("appli", (q.left + q.right) / 2, (q.top + q.bottom) / 2, 28, C(0xFFFFFF, .5f)); }
+    if (n > 9) { Rf q = MiniGrand(8, 9); if (vise && g_viseI == 8) q = Gonfler(q, 1.08f); g.Plein(q, 12, C(0xFFFFFF, .14f)); for (int i = 0; i < std::min(4, n - 8); i++) g.App(e.dedans[8 + i], MiniDe(q, i, 2)); }
 }
 static void Dessiner(HDC dc, RECT z) {
     int w = z.right - z.left, h = z.bottom - z.top; if (w <= 0 || h <= 0) return; HDC md = CreateCompatibleDC(dc); BITMAPINFO bi{}; bi.bmiHeader = { sizeof(BITMAPINFOHEADER), w, -h, 1, 32 }; void* px;
@@ -111,7 +112,7 @@ static void Dessiner(HDC dc, RECT z) {
 static int Sous(POINT p) { if (R.icones) for (int i = 0; i < (int)g_el.size(); i++) { RECT c = Case(g_el[i]); InflateRect(&c, -4, -4); if (PtInRect(&c, p)) return i; } return -1; }
 static void Redes(int i) { if (i >= 0 && i < (int)g_el.size()) { RECT c = Case(g_el[i]); InvalidateRect(g_bureau, &c, FALSE); } }
 static void Deselect() { for (auto& e : g_el) e.sel = false; InvalidateRect(g_bureau, nullptr, FALSE); }
-static int Dedans(const Elem& e, POINT p) { if (!e.grande) return -1; RECT c = Case(e); float k = g_mon[std::min((size_t)e.ecran, g_mon.size() - 1)].ech, x = (p.x - c.left) / k, y = (p.y - c.top) / k; for (int i = 0; i < std::min((int)e.dedans.size(), 9); i++) { Rf r = MiniGrand(i); if (x >= r.left - 2 && x < r.right + 2 && y >= r.top - 2 && y < r.bottom + 2) return i; } return -1; }
+static int Dedans(const Elem& e, POINT p) { if (!e.grande) return -1; RECT c = Case(e); float k = g_mon[std::min((size_t)e.ecran, g_mon.size() - 1)].ech, x = (p.x - c.left) / k, y = (p.y - c.top) / k; for (int i = 0; i < std::min((int)e.dedans.size(), 9); i++) { Rf r = MiniGrand(i, (int)e.dedans.size()); if (x >= r.left - 2 && x < r.right + 2 && y >= r.top - 2 && y < r.bottom + 2) return i; } return -1; }
 static RECT TuileEcran(const Elem& e) { RECT c = Case(e); float k = g_mon[std::min((size_t)e.ecran, g_mon.size() - 1)].ech; Rf t = Tuile(e); return { g_tout.left + c.left + (int)(t.left * k), g_tout.top + c.top + (int)(t.top * k), g_tout.left + c.left + (int)(t.right * k), g_tout.top + c.top + (int)(t.bottom * k) }; }
 static bool Choix() { for (auto& e : g_el) if (e.sel && !e.poch) return true; return false; }
 static wstring Liste() { wstring s; for (auto& e : g_el) if (e.sel && !e.poch) s += e.chemin + L"\n"; wstring f = Donnees() + Format(L"\\liste-%llu.txt", GetTickCount64()); EcrireFichier(f, Utf8(s)); return L"\"" + f + L"\""; }
