@@ -15,6 +15,8 @@ void LibererRaccourcis();
 static HHOOK g_crochet = nullptr; static const wchar_t* SESSION = L"Software\\Nacre\\Session";      // clé volatile : oubliée à la fermeture de session
 static bool g_cedee = false, g_crochetWin = false, g_seule = false; static const ULONG_PTR MARQUE = 0x4E414352;
 static bool WinTenue() { return GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0; }
+static bool g_prises = false; void ClavierRaccourci(int id);
+static bool CtrlMaj() { return GetAsyncKeyState(VK_CONTROL) < 0 && GetAsyncKeyState(VK_SHIFT) < 0 && GetAsyncKeyState(VK_MENU) >= 0; }
 static LRESULT CALLBACK Crochet(int c, WPARAM w, LPARAM l) {
     if (c == HC_ACTION && g_crochetWin && ((KBDLLHOOKSTRUCT*)l)->dwExtraInfo != MARQUE) {
         UINT k = ((KBDLLHOOKSTRUCT*)l)->vkCode; bool win = k == VK_LWIN || k == VK_RWIN, haut = w == WM_KEYUP || w == WM_SYSKEYUP;
@@ -26,6 +28,9 @@ static LRESULT CALLBACK Crochet(int c, WPARAM w, LPARAM l) {
     }
     if (c == HC_ACTION && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN)) {
         UINT k = ((KBDLLHOOKSTRUCT*)l)->vkCode;
+        // Windows garde ces deux raccourcis pour ses propres fenêtres : avalés ici, ils ouvrent celles de Nacre
+        if (g_prises && R.outils && k == VK_ESCAPE && CtrlMaj()) { DansInterface([] { ClavierRaccourci(K_TACHES); }); return 1; }
+        if (g_prises && k == 'P' && WinTenue() && !CtrlMaj()) { INPUT t[2]{}; for (auto& x : t) { x.type = INPUT_KEYBOARD; x.ki.dwExtraInfo = MARQUE; x.ki.wVk = 0xE8; } t[1].ki.dwFlags = KEYEVENTF_KEYUP; SendInput(2, t, sizeof(INPUT)); g_seule = false; DansInterface([] { ClavierRaccourci(K_PROJ); }); return 1; }
         if (k >= VK_LEFT && k <= VK_DOWN && WinTenue() && GetAsyncKeyState(VK_CONTROL) >= 0 && GetAsyncKeyState(VK_MENU) >= 0) {
             bool maj = GetAsyncKeyState(VK_SHIFT) < 0; DansInterface([k, maj] { RangerTouche(k, maj); });
         }
@@ -35,8 +40,9 @@ static LRESULT CALLBACK Crochet(int c, WPARAM w, LPARAM l) {
 void ClavierBrut(LPARAM l) {
     RAWINPUT r; UINT n = sizeof r; if (GetRawInputData((HRAWINPUT)l, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) == (UINT)-1 || r.header.dwType != RIM_TYPEKEYBOARD) return;
     USHORT k = r.data.keyboard.VKey; bool haut = r.data.keyboard.Flags & RI_KEY_BREAK, win = k == VK_LWIN || k == VK_RWIN;
+    if (g_prises && !win && !haut && !g_crochet && CtrlMaj()) { g_crochet = SetWindowsHookExW(WH_KEYBOARD_LL, Crochet, GetModuleHandleW(nullptr), 0); return; }
     if (win && !haut) { if (!g_crochet) g_seule = true; if (!g_crochet && !(g_crochet = SetWindowsHookExW(WH_KEYBOARD_LL, Crochet, GetModuleHandleW(nullptr), 0))) Journal(L"flèches : refusées (%u)", GetLastError()); }
-    else if (g_crochet && (win || !WinTenue())) { UnhookWindowsHookEx(g_crochet); g_crochet = nullptr; }   // aussi après Win + L, où le relâchement nous échappe
+    else if (g_crochet && (win || !WinTenue()) && (win || !CtrlMaj())) { UnhookWindowsHookEx(g_crochet); g_crochet = nullptr; }   // aussi après Win + L, où le relâchement nous échappe
 }
 static bool Ecouter(HWND h) { RAWINPUTDEVICE d{ 1, 6, RIDEV_INPUTSINK, h }; return RegisterRawInputDevices(&d, 1, sizeof d); }
 static HWND g_clav = nullptr;
@@ -62,7 +68,7 @@ void ClavierDebut(HWND h) {
     if (g_crochetWin) Ecouter(h); if (!g_cedee && !ToucheWindows(h)) Journal(L"touche Windows : refusée (%u)", GetLastError());
     LibererRaccourcis(); int rate = 0; for (auto& k : TOUCHES) if (!RegisterHotKey(h, k.id, k.mod, k.vk)) {
         rate++; Journal(L"raccourci %d refusé", k.id);
-        if (k.id >= K_HAUT && k.id <= K_MDROITE) g_fleches = true;
+        if (k.id >= K_HAUT && k.id <= K_MDROITE) g_fleches = true; if (k.id == K_PROJ || k.id == K_TACHES) g_prises = g_fleches = true;
     }
     // Windows garde Win + flèches pour lui sans rien en faire : on les écoute à côté, sans passer devant les autres apps
     if (g_fleches) { if (!Ecouter(h)) Journal(L"flèches : écoute refusée (%u)", GetLastError()); else Journal(L"flèches : écoute en place"); }
